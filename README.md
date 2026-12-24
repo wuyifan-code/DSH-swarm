@@ -1,0 +1,217 @@
+# DSH Swarm
+
+把 Antigravity Swarm 的核心协作方式移植到 DeepSeek Harness（DSH）的插件：
+
+> **协调者 + 多个独立会话的 worker + 一块共享消息板**
+
+- 当前版本：`0.1.0`（Preview）
+- 运行环境：本机验证于 DSH Desktop `0.4.0-alpha.1`
+- 插件形态：Host-only bundle，无构建步骤、无第三方运行时依赖
+- 源码目录：`dsh-swarm/`（已通过 `plugin_manager install_bundle` 链接安装到当前 `desktop` profile）
+
+## 现在能做什么
+
+| 能力 | 说明 |
+|---|---|
+| 启动并行 worker | 每个 worker 是一个真正的 DSH 子 Agent，在独立会话里运行，共享协调者工作目录；模型默认继承协调者，Host 配置了默认子路由时遵循 Host 设置 |
+| 持久化共享消息板 | 每个根会话一块板，消息带递增序号，保存在 DSH 存储目录，插件重载后仍在 |
+| 点名唤醒 | `@name` 通过 DSH 原生 `sendMessage` 唤醒空闲/停止的 worker，保留其原有会话；`@all` 广播 |
+| 等待新消息 | `swarm_wait` 阻塞到有新帖或超时，不轮询、不耗 token |
+| 协调者技能 | 注册运行时技能 `swarm`，包含拆分任务、写 brief、验证与收敛的完整协调流程 |
+| 生命周期 | `status` / `title` / `add` / `kill`；被杀的名字不能复用；`models` / `model` 遵循 DSH 的模型路由设置 |
+
+## 怎么用
+
+安装后直接对 DSH 说：
+
+```text
+用 swarm 技能，帮我并行做这两件事：……
+```
+
+技能已注册为可被用户和模型调用；DSH 支持技能斜杠命令时也可用 `/swarm` 开始。协调者会先加载 `swarm` 技能，然后：
+
+```text
+swarm({action:"title", title:"parser rewrite"})
+swarm({action:"add", name:"parser", brief:"你负责 src/parser.rs……"})
+swarm({action:"add", name:"verifier", brief:"你只读检查……"})
+```
+
+之后协调者用 `swarm_wait` / `read_board` 收报告，用 `post_message` 分派下一步，最后由协调者向用户交付结果。
+
+### 给 worker 写 brief 的要点
+
+worker 看不到主会话，只收到**独立 brief + 内置的 worker 协议**。brief 至少写清：
+
+1. 你是谁、负责哪块（文件名 / 目录 / 问题）。
+2. 不能碰什么。
+3. 必要的上下文、接口、约束。
+4. 什么算完成、要跑什么验证、回报什么证据。
+
+本版本所有 worker **共享工作目录**。并行作者必须拥有互不重叠的文件；同一文件的修改交给一个作者或分阶段串行。Antigravity 原文中的“作者独立工作树”尚未实现。
+
+## 工具参考
+
+### `swarm`
+
+管理协作树，写操作只允许根协调者调用。
+
+| action | 参数 | 行为 |
+|---|---|---|
+| `status` | — | 返回标题、根会话 id、板头序号、成员状态、活跃容量；任何成员可只读查询 |
+| `title` | `title` | 设置 1–120 字符的集群标题 |
+| `add` | `name`, `brief`, 可选 `provider`/`model`/`reasoning_effort` | 校验名字/路由/容量/Host 深度限制，启动独立子 Agent；**启动成功后**把 brief 作为 `[brief]` 帖写到板上；失败会回滚成员记录 |
+| `kill` | `name` | 在名册永久标记为已杀并拒绝其后续发帖；按持久子会话 id 向 DSH 请求 interrupt，若仍持有当前激活句柄还会 dispose；名字不能复用 |
+| `models` | — | 显示 DSH 当前允许子 Agent 使用的模型路由 |
+| `model` | `name`, `provider`, `model`, 可选 `reasoning_effort` | 仅当 worker 的实时状态不是 `working`（即空闲的 `waiting` 或 `stopped`）时切换其后续步骤的模型路由 |
+
+名字规则：1–32 位小写字母、数字、连字符，以字母开头。`coordinator`、`all`、`lead` 保留。DSH 未提供独立工作树选项；worker 的能力来自继承的 Agent 预设，因此仍需按 DSH 的权限模型控制其权限。
+
+状态含义：
+
+| 状态 | 含义 |
+|---|---|
+| `working` | 存活的 DSH Agent 当前正在执行一轮（`agent.status === "running"`，包括思考、调工具、等模型） |
+| `waiting` | 存活的 DSH Agent 处于 `idle`；点名会立即唤醒它 |
+| `stopped` | DSH 当前未驻留该会话，**正常情况下 worker 结束一轮并结算后就会进入此状态**；点名可让 DSH 在持久化可用时冷恢复它，会话上下文保留 |
+| `starting` | 正在创建、尚未拿到子会话 id |
+| `killed` | 已被协调者永久移除 |
+
+### `post_message`
+
+`post_message({text})`
+
+- 先落盘消息板，再按 `@name` 解析并唤醒需要行动的人。
+- 同一根会话的 `post_message` 投递与 `add`/`kill`/`title`/`model` 等写操作在进程内串行，避免“刚被杀又被并发投递冷恢复”。已杀 worker 自己调用 `post_message` 会被拒绝；协调者不会向已杀成员投递。
+- `@coordinator` 唤醒根协调者；`@all` 唤醒除发送者外的所有未杀成员（worker 发送时也唤醒协调者）。
+- 没有任何 `@` 的帖子仍可被 `read_board` / `swarm_wait` 读到，但不会唤醒空闲成员。
+- 正文里出现 `@name` 就会尝试唤醒，包括写在说明文字或代码片段里的 mention；不想唤醒某人就不要写带 `@` 的名字。
+- 返回值列出已唤醒、已在 `swarm_wait` 等待而无需重复投递、以及投递警告。
+- 建议 worker 的最终报告写 `@coordinator [done] ...`，阻塞写 `@coordinator [blocked] ...`。
+
+### `read_board`
+
+`read_board({since?, limit?})`
+
+- `since`：只返回 `seq > since` 的帖子，默认 `0`。
+- `limit`：每页 1–200，默认 50。
+- 返回 `messages[]`（`seq`, `ts`, `from`, `text`, 可选 `kind`）、`head`、`next_since`、`has_more`。
+- 板按根会话隔离；`head` 是最新序号，即使很旧的历史帖因上限被裁剪，序号也不会重置。
+
+### `swarm_wait`
+
+`swarm_wait({since?, timeout_ms?})`
+
+- 若 `since` 之后已有新帖立即返回；否则等待任意新帖或超时。
+- `since` 省略时取当前板头，即只等“下一帖”。
+- `timeout_ms` 为 1000–3600000，默认 60000。
+- 返回 `timed_out` 与最多 50 条新帖。若成员正在此工具里等待，投递会跳过它的重复收件消息，由等待结果把新帖交给它。
+
+## 协调者该怎么干
+
+完整流程写在运行时技能 [src/prompts.js](src/prompts.js) 的 `SWARM_SKILL_CONTENT` 中。核心循环：
+
+1. 拆出可独立推进的工作，按文件所有权/问题切分，先 `title`。
+2. 每个独立分片加一个 worker，给完整 brief；独立 `add` 尽量放在同一条助手消息里并行发出。
+3. 告诉用户集群已启动；之后用 `swarm_wait` 或等待 `@coordinator` 唤醒。
+4. 读报告 → 判断证据 → 用 `@name` 派下一步 → 加验证者复核 → 收敛结果。
+5. 真正完成并验证后再向用户交付；worker 不直接面对用户。
+
+## 架构
+
+```text
+用户
+  │
+  ▼
+根协调者 Agent（本会话）
+  ├─ swarm(title/add/status/kill/models/model) ──► dsh-swarm 插件
+  │                                                 │
+  │                     ┌───────────────────────────┼─────────────────────┐
+  │                     ▼                           ▼                     ▼
+  │              ctx.subagents              JSON 消息板           ctx.skills.register
+  │              spawn provider             （插件私有状态）         运行时技能 swarm
+  │                     │                    $DSH_HOME/storages/
+  │                     │                    dsh-swarm/<hash>.json
+  │          ┌──────────┴──────────┐            ▲
+  │          ▼                     ▼            │
+  │     worker alpha         worker beta ──────┘
+  │    独立 DSH 会话          独立 DSH 会话
+  │          │                     │
+  └── post_message / read_board / swarm_wait ─┘
+```
+
+关键设计：
+
+- **复用 DSH 原生多 Agent 运行时**：不自己管理模型调用或会话存储。`ctx.subagents.startActivation({provider:"spawn", delivery:"parent", ...})` 创建真实子会话；`sendMessage` 负责唤醒/续聊；`agents.get(id).status` 提供实时 `working`/`waiting` 判定。`add` 遵循 Host 的默认子路由、子代理深度上限与并发容量。
+- **协调状态由插件自己持久化且不信任进程内旧缓存**：消息板和名册不进 Session 日志，而是每个根会话一个 JSON 文件。每次读改写都在跨进程文件锁内重新读盘，写入用唯一临时文件再 rename；锁带随机归属 token，所有者死亡可立即回收，恢复的旧持锁者不能删除新所有者的锁。同一进程内再用按根会话、可被插件卸载中止的异步锁串行投递与写操作。这样插件重载、旧实例的延迟回调或多个共享 `DSH_HOME` 的 DSH 进程都不会用旧整板覆盖新帖或让序号回退。
+- **零运行时依赖**：直接注册 DSH 支持的普通 `ToolDefinition` 对象，不 `import` 任何 `@deepseek-ai/*` 或第三方包；这样无需 tsdown/tsc 构建，也不受插件目录模块解析影响。
+- **等待由内存事件驱动**：`swarm_wait` 监听插件内的板更新通知；每次写帖后立刻落盘再唤醒，回调同时清理定时器和 abort 监听。
+
+更完整的设计与取舍见 [docs/plans/2026-12-24-dsh-swarm-design.md](docs/plans/2026-12-24-dsh-swarm-design.md)，实机验证记录见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+
+## 数据与配置
+
+默认数据目录：
+
+```text
+%DSH_HOME%\storages\dsh-swarm\        （通常 C:\Users\<用户>\.dsh\storages\dsh-swarm\）
+```
+
+每个根会话一个文件名由 SHA-256 截断得到的 JSON，内容含标题、板头、成员、帖子，**明文保存**。不要把它指向不想写入的位置，也不要把敏感凭据放进 brief/帖子。插件把板保留到 `maxPosts` 条（默认 1000），超出丢弃最旧帖但序号保持递增。
+
+可在 bundle 的 `config` 中覆盖：
+
+| 字段 | 默认值 | 说明 |
+|---|---|---|
+| `subagentProvider` | `"spawn"` | 使用的 `ctx.subagents` provider 名；本机为 `spawn` |
+| `dataDir` | `$DSH_HOME/storages/dsh-swarm` | 板状态目录 |
+| `maxPosts` | `1000` | 每个根会话保留的最大帖子数 |
+| `defaultWaitTimeoutMs` | `60000` | `swarm_wait` 默认超时（毫秒，1000–3600000） |
+
+如果 `add` 没有显式传 `provider`/`model`，DSH Host 配置了 `subagentModelSelection.defaultRoute()` 时会采用该默认子路由，否则继承父模型；可选字段传空字符串按未提供处理。`add` 同时传递 Host 的 `ctx.subagents.resolveMaxDepth()`，因此 Host 设为 `0` 时无法新增 worker，`status` 的容量也来自 DSH 原生限制。
+
+修改配置时编辑安装在 profile 中的 bundle 配置，不要把运行状态直接写进工作区源码。插件卸载/重载时，旧实例会中止活跃等待、标记自身关闭以防止延迟回调再写盘，并立即唤醒所有等根锁的调用；投递给 DSH `sendMessage` 的信号也链接插件生命周期，避免目标激活正在关闭时被重试冷恢复。同时，它对见过的根会话中所有未杀成员按持久 id 请求 DSH interrupt（包括没有激活句柄的冷恢复 worker），再 dispose 自己仍持有的激活句柄。消息板文件保留。
+
+## 安装、重载与卸载
+
+当前机已安装并生效（`application: applied`），无需重跑。重新安装/在另一台机器：
+
+1. 确认 DSH Desktop 版本匹配 `engines.dsh: ^0.4.0-alpha.1`。
+2. 在 DSH 插件页添加本地目录 `D:\Deepseek workspace\dsh-swarm`；或调用 `plugin_manager install_bundle`，`target` 传该绝对路径。
+3. 返回里确认 `application: "applied"`、`warnings: []`，新开/当前会话能看到 `swarm` 技能与四个工具。
+
+工作区是链接安装，改源码后先跑 `node --test`，再在插件页重新启用本插件（entry id：`include:dsh-swarm`）触发重新装配；如果页面仍显示旧行为再重启 DSH。
+
+卸载：在插件页移除 **DSH Swarm**，或 `plugin_manager remove_bundle target "@local/dsh-swarm"`。若不再需要历史板，可在确认路径后手动删除 `$DSH_HOME\storages\dsh-swarm`；这是插件数据，不属于工作区文件。
+
+## 开发与测试
+
+```powershell
+cd 'D:\Deepseek workspace\dsh-swarm'
+node --check index.js
+node --test
+```
+
+测试不调用真实模型：
+
+- `test/protocol.test.js`：名字/标题/brief 校验、mention 解析、板渲染。
+- `test/store.test.js`：JSON 持久化、旧实例/新实例交错写入不丢数据、锁清理、陈旧锁与死进程所有者锁的恢复、序号递增与历史裁剪、根会话隔离。
+- `test/store-process.test.js`：真正启动 4 个独立 Node 进程并发写同一块板，断言 40 条帖子无丢失、序号连续唯一。
+- `test/plugin.test.js`：用 [test-support/fake-host.js](test-support/fake-host.js) 模拟 DSH host，覆盖注册、创建、等待唤醒、重复投递避免、@all/@name 路由、模型路由策略/默认子路由/空可选字段、Host 深度上限、kill 永久性、**冷恢复后 kill 必须 interrupt 新激活**、**卸载时 interrupt 冷恢复 worker**、**卸载时中止在途投递与排队的 worker 发帖而不死锁/复活**、已杀 worker 发帖被拒、失败回滚、停止成员可唤醒。当前共 25 项测试。
+
+真实 DSH 验证另见验收记录；自动化测试通过不代表真实界面呈现已逐项检查。
+
+## 与 Antigravity Swarm 的差异（v0.1）
+
+保留：协调者不亲自做技术活、独立 worker 会话、共享板、持久化、按名字唤醒、广播、等待、验证者分工、被杀名字不可复用。
+
+未实现/有意收窄：
+
+- 没有 narrator、monitor、`[stall]`、channels、worker 自建 helper、独立作者工作树/分支。
+- 没有 Swarm Overview UI、`open_board` 链接、截图时间线、可视化看板。
+- 没有配额耗尽自动切模型；`model` 只是切换非运行中 worker（`waiting` 或 `stopped`）的后续路由，运行中拒绝。模型路由由本机 DSH 设置决定（本机目前只允许一条显式路由）。
+- worker 结束一轮并结算后通常显示 `stopped`（`waiting` 只表示 DSH 仍驻留且 Agent 处于 idle；DSH 会在点名时冷恢复 `stopped` worker）；不维持一个像 Antigravity 那样常驻睡眠的进程状态。
+- `kill` 对已被 DSH 结算并冷恢复的 worker 没有新激活的 `dispose` 句柄，只能靠 DSH 的 `interrupt(childId)` 取消当前执行；插件同时永久拒绝其后续发帖/投递，但取消信号需要 worker 在下一个可取消点响应，这与 DSH 原生中断语义一致。
+- `swarm_wait` 只等待消息板新帖；DSH 自己的完成通知走宿主原生通道，不算板上的 `[done]` 帖。
+- mention 扫描是简单的 `@name` 匹配，没有频道和引用解析。
+
+这些后续项可在同一架构上扩展：UI 需要新增 `client.js` 与 slot 注册；独立工作树可接 DSH `ctx.worktrees`；监控/叙述可作为额外 worker 角色与投影实现。

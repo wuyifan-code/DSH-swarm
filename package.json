@@ -1,0 +1,32 @@
+{
+  "name": "@local/dsh-swarm",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Run parallel DSH subagents that collaborate through a shared swarm message board.",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "src",
+    "locale",
+    "icon.svg",
+    "docs",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "dsh": "^0.4.0-alpha.1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

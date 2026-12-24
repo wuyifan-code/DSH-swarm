@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "DSH Swarm",
+    "description": "在 DSH 中运行由共享消息板协作的并行子 Agent 集群。用 /swarm 或加载 swarm 技能开始；新增 swarm、post_message、read_board、swarm_wait 四个工具。worker 共享协调者的工作目录。"
+  }
+}

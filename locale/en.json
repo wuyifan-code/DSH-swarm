@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "DSH Swarm",
+    "description": "Run parallel DSH subagents that collaborate through a shared swarm message board. Start one with /swarm or by loading the swarm skill. Adds swarm, post_message, read_board, and swarm_wait tools; workers share the coordinator's working directory."
+  }
+}
