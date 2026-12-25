@@ -1,7 +1,7 @@
-# DSH Swarm 设计（v0.1 → v0.3）
+# DSH Swarm 设计（v0.1 → v0.4）
 
 日期：2026-12-24 至 2026-12-25
-状态：v0.1 Host 能力已验证；v0.2 增加原生 UI 看板（第 10 节）；v0.3 根据用户反馈将 UI 重构为蜂群本体（第 11 节）
+状态：v0.1 Host 能力已验证；v0.2 增加原生 UI 看板（第 10 节）；v0.3 根据用户反馈将 UI 重构为蜂群本体（第 11 节）；v0.4 点击蜜蜂查看真实子智能体对话（第 12 节）
 来源：Antigravity 内置技能 `native_swarm`（声明名 `swarm`）及其协调者协议
 
 ## 1. 目标与边界
@@ -234,3 +234,37 @@ MVP 外：narrator、monitor、channels、worker 自建 helper、独立作者工
 - 仅在当前浅色主题的 752px 与 612px 右栏宽度真实截图；未逐项验证深色主题、极窄 <400px、移动端/浮动全屏视觉。深色依赖 `color-mix` 主题 token 与 artwork 自身强对比色，建议后续截图复核。
 - 跟随最新在窗口宽度改变文本重排时可能自动暂停（浏览器触发滚动事件，`onScroll` 判定离底），按钮可恢复；本轮真实点击验证了选中蜜蜂，未逐一用真实鼠标验证筛选/搜索/归档/跟随按钮，逻辑有单测。
 - 蜂群画布最多展示 8 只非移除工蜂，更多休息蜂只在归档/数据中存在但不同时绘制在环上；看板仍只读，不含发消息、杀蜂、改模型等操作。
+
+## 12. 点击蜜蜂查看真实子智能体对话（v0.4）
+
+### 12.1 需求与选型
+
+用户要求：“希望点击某一个蜜蜂，能够看到它们运行的子智能体对话。”调查 `dsh-client-ui-subagent` 与 `dsh-client-ui-sidebar-right` 后，选择直接复用 DSH 内置 `subagentchat` 资源，不在插件里再实现转录/思考/工具卡片：
+
+- 内置资源协议 `dsh-resource://subagentchat/session/<childSessionId>?parent=<parentSessionId>&mode=<mode>`，由 `sessions.retain(target,{source:'sidebarChat',facets:{conversation:true}})` 持有子会话引用，实时投影驱动共享 `conversation.content`。
+- 原生 `SidebarChatTab` 提供收到任务、完成耗时、运行命令、深度求索中、最终回复、反馈按钮、用量、输入框等全部体验；continuable 子工蜂的输入框可继续对话，停止工蜂仍可查看历史。
+- 调用 `ctx.sidebarRight.openResource(address,{kind:'subagentchat'})`。`dsh-client-ui-subagent` 是 shipped 默认启用组件；我们的 `dsh.client.inject` 原本已包含右侧栏包，运行时只需 `sidebarRight` 服务（已注入）。无需新增第三方依赖或 host RPC。
+
+### 12.2 数据：子会话模式
+
+- `addWorker` 创建名册成员时写 `subagentMode`：`subagentProvider.continuable === true ? 'continuable' : 'unknown'`；本机默认 `spawn` provider `continuable: true`，因此新工蜂为 continuable。one-shot 语义由 DSH provider 决定，读取既有记录时 snapshot fallback `continuable`（v0.1–v0.3 都是 spawn 创建）。
+- `buildSwarmSnapshot` 透传 `subagent_mode`；并继续传 `root_id` 与 `member.id`。Client 无需读 Session 日志。
+
+### 12.3 交互
+
+- 画布上点击工蜂 → `openMemberChat(member)`：同步记录 `selectedName`（模块级 `Map<sessionId,name>` + state）→ 调用注入的 `openConversation({parentSessionId:snapshot.root_id,childSessionId:member.id,mode:member.subagent_mode||'continuable'})` → `openResource`。选中状态按会话记住；切到 Chat 标签再切回蜂群，蜜蜂仍同色描边、工蜂档案仍有「查看实时对话」按钮可重新聚焦已打开会话。
+- `openConversation` 在 `apply(ctx)` 中定义并作为 body slot `inject: () => ({openConversation})` 传入；非法 parent/child 返回 false；异常 `console.warn` 不抛给 React。
+- 工蜂档案按钮「查看实时对话」复用同一 handler；`starting`（无 child id）禁用并显示“子会话尚未就绪”；`killed` 档案只读、按钮禁用且点击归档幽灵蜂只选中不打开，防止绕过 swarm kill 语义重新驱动子智能体。
+- 对话排版取经：初版尝试内置推荐的 `preferNewPane:true`，实际在 612px 右栏被分成约 238px 的过窄 Chat 面板，几乎无法阅读；改为不传 `preferNewPane`，让内置资源作为当前 docked pane 的新标签全宽打开，保留 Swarm 标签，可手动用 DSH 分栏。切换标签会 unmount 看板，因此加 rememberedSelection 恢复选中。
+
+### 12.4 安全与边界
+
+- 打开会话不绕过 DSH 权限/owner；资源仅存在于当前 UI；插件发送的是自己名册里的真实 child id 与 root id。没有复制或外发聊天内容。
+- 子会话对话中的输入框走 DSH 原生 `subagents/prompt`/continuation authority；在输入框追加消息不会写入 swarm board，除非 worker 按协议用 `post_message`。这是两个正交通道，需在文档说明。
+- killed 工蜂的 DSH 子会话技术上可能仍 continuable，所以插件 UI 主动禁止从归档打开/重开它，仅保留 brief 档案；如用户直接通过 DSH 自带 Session 面板访问该子会话是 DSH 自身行为，不由此入口提供。
+
+### 12.5 测试与真机
+
+- 自动化仍 35 项：client 注册测试核对 `body.meta.inject()` 提供 `openConversation`，调用后 `sidebarRight.openResource` 收到精确地址与 `{kind:'subagentchat'}` 选项（不传 preferNewPane），空 parent/child 返回 false；纯 helper 覆盖 mode 归一化与 URL 编码；plugin 测试核对 add 后名册 `subagentMode==='continuable'`；ui-bridge 测试核对 legacy fallback 与 `subagent_mode:'unknown'` 透传。
+- 真机：安装/重装后 `application: applied`。新建真实 worker `chat-demo`（PowerShell 列目录→Sleep 25→post_message）。真实窗口观察到 `@chat-demo` 被选中并打开原生会话（初始 `preferNewPane` 版本为分栏，随后修为全宽标签）。最终版本点击 `@chat-demo` 后右栏出现新标签 `Swarm worker: chat-demo`，完整显示第一轮 `收到任务消息 12:33`、`已完成，用时36秒`、最终 `@coordinator [done] chat-demo: …`。通过 `post_message` 发第二轮定时任务后，无需操作 Chat，原生标签实时出现 `收到任务消息 12:35`、`正在运行命令 · Wait twenty-five seconds in PowerShell`、`深度求索中，用时3秒…` 和停止按钮；25 秒后同一标签自动补出 `已完成，用时31秒` 与第二轮最终回复。切回 `Swarm 蜂群看板` 标签后，蜂群中 `chat-demo` 已回到休息态，日志含 #36/#37/#38。截图 `docs/worker-conversation.png`（运行中）与更新的 `docs/ui-profile.png`（选中态与「查看实时对话」按钮）。
+- 局限：右侧栏全宽标签意味着同一时刻只看到一个面板；需要蜂群和对话并排时由用户手动分栏。依赖 DSH 内置 `dsh-client-ui-subagent`；若被禁用，打开会捕获警告且档案仍可用。自动化未做 React DOM 渲染测试，真实点击/快捷键/多标签生命周期由上述实机证据覆盖；深色/极窄仍待人工视觉检查。

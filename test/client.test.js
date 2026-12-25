@@ -53,6 +53,7 @@ test('client applies locale, right-sidebar tab type, body slot, and header butto
   const tabTypes = []
   const registrations = []
   const opened = []
+  const openedResources = []
   const effects = []
   const ctx = {
     effect(fn) {
@@ -79,6 +80,7 @@ test('client applies locale, right-sidebar tab type, body slot, and header butto
     },
     sidebarRight: {
       openTabIn(sessionId, kind) { opened.push([sessionId, kind]) },
+      openResource(address, options) { openedResources.push({ address, options }) },
     },
     slots: {
       inject(name, callback) {
@@ -105,6 +107,19 @@ test('client applies locale, right-sidebar tab type, body slot, and header butto
   assert.equal(body.meta.key, plugin.__test.TAB_ID)
   assert.equal(body.meta.locale, 'dshSwarm')
   assert.equal(typeof body.component, 'function')
+  assert.equal(typeof body.meta.inject, 'function')
+  const boardInjected = body.meta.inject('session-123')
+  assert.equal(typeof boardInjected.openConversation, 'function')
+  assert.equal(boardInjected.openConversation({
+    parentSessionId: 'root-session', childSessionId: 'child-session', mode: 'continuable',
+  }), true)
+  assert.deepEqual(plain(openedResources), [{
+    address: 'dsh-resource://subagentchat/session/child-session?parent=root-session&mode=continuable',
+    options: { kind: 'subagentchat' },
+  }])
+  assert.equal(boardInjected.openConversation({ parentSessionId: 'root-session', childSessionId: '', mode: 'continuable' }), false)
+  assert.equal(boardInjected.openConversation({ parentSessionId: '', childSessionId: 'child-session' }), false)
+  assert.equal(openedResources.length, 1)
 
   const button = registrations.find((entry) => entry.meta.name === 'conversation.session.header.actions')
   assert.equal(button.meta.id, 'dsh-swarm-board')
@@ -118,7 +133,7 @@ test('client applies locale, right-sidebar tab type, body slot, and header butto
 
 test('client pure helpers cover status, filters, mentions, hues, pixel sprites, swarm slots, and time', () => {
   const {
-    statusKey, countStatuses, postRole, filterPosts, splitMentions, formatClock,
+    statusKey, countStatuses, postRole, filterPosts, splitMentions, subagentChatAddress, formatClock,
     hashName, hueFor, QUEEN_HUE, WORKER_HUES, accentFor, buildBeeSprite, stageMembers, hiveSlots, queenStatus,
   } = loadClient().__test
   assert.equal(statusKey('working'), 'working')
@@ -150,6 +165,18 @@ test('client pure helpers cover status, filters, mentions, hues, pixel sprites, 
   assert.equal(pieces.map((piece) => piece.text).join(''), text)
   assert.deepEqual(plain(pieces.filter((piece) => piece.mention).map((piece) => piece.text)), ['@alpha', '@coordinator', '@beta'])
   assert.deepEqual(plain(splitMentions('plain').map((piece) => piece.text)), ['plain'])
+  assert.equal(
+    subagentChatAddress({ parentSessionId: 'parent id', childSessionId: 'child/id', mode: 'one-shot' }),
+    'dsh-resource://subagentchat/session/child%2Fid?parent=parent%20id&mode=one-shot',
+  )
+  assert.equal(
+    subagentChatAddress({ parentSessionId: 'p', childSessionId: 'c', mode: 'unexpected' }),
+    'dsh-resource://subagentchat/session/c?parent=p&mode=continuable',
+  )
+  assert.equal(
+    subagentChatAddress({ parentSessionId: 'p', childSessionId: 'c', mode: 'unknown' }),
+    'dsh-resource://subagentchat/session/c?parent=p&mode=unknown',
+  )
 
   const sameDay = new Date()
   sameDay.setHours(9, 5, 7, 0)

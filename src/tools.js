@@ -457,6 +457,7 @@ export function buildSwarmTools(ctx, store, runtime, config) {
           id: null,
           brief,
           model,
+          subagentMode: subagentProvider.continuable === true ? 'continuable' : 'unknown',
           createdAt: new Date().toISOString(),
         })
       })

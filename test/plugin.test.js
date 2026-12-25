@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { apply } from '../index.js'
+import { BoardStore } from '../src/store.js'
 import { createFakeHost } from '../test-support/fake-host.js'
 
 function setup(t) {
@@ -34,7 +35,7 @@ test('apply registers four tools and the swarm runtime skill', (t) => {
 })
 
 test('coordinator titles, adds a worker, posts its brief, and observes working status', async (t) => {
-  const { host, tool } = setup(t)
+  const { host, tool, dataDir } = setup(t)
   const swarm = tool('swarm')
   const readBoard = tool('read_board')
 
@@ -56,6 +57,8 @@ test('coordinator titles, adds a worker, posts its brief, and observes working s
   assert.match(spec.prompt[0].text, /You are "parser", a worker in the DSH Swarm titled "Parser rewrite"/)
   assert.match(spec.prompt[0].text, /@coordinator \[done\]/)
   assert.match(spec.prompt[0].text, /Add the three missing tests/)
+  const persisted = new BoardStore({ dataDir }).peek('root-session')
+  assert.equal(persisted.members[0].subagentMode, 'continuable', 'roster records the DSH subagent conversation mode')
 
   const board = await readBoard.execute({ since: 0 }, host.rootExec())
   assert.equal(board.head, 1)

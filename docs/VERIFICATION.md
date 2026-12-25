@@ -1,4 +1,4 @@
-# 验收记录 — DSH Swarm 0.1.0 → 0.3.0
+# 验收记录 — DSH Swarm 0.1.0 → 0.4.0
 
 日期：2026-12-24 至 2026-12-25（Asia/Singapore）
 运行实例：DSH Desktop `0.4.0-alpha.1`，profile `desktop`
@@ -208,3 +208,29 @@ Workers running: 0/8.
 - 只在当前浅色主题实测截图；深色主题、极窄/移动/浮动全屏未逐项截图。CSS 全部界面 chrome 使用已观察的 `--dsw-alias-*` token，像素蜂/蜂巢底纹/航迹是 artwork 的自有 HSL/RGB，背景用 `color-mix` 融入主题底色；仍需后续在深色下肉眼复核。
 - 只做了真实鼠标点击选蜂验证；筛选/搜索/归档展开/关闭档案/跟随按钮点击未逐个真机点击（纯逻辑有单测）。右侧栏宽度改变引发文本重排时跟随可能自动暂停，可点跟随恢复。
 - 主画布最多展示 8 只未移除工蜂（优先活跃，再补充最近 stopped）；更多历史 stopped 仍保存在板/快照中但不全部上画布。已移除只在归档幽灵蜂里。看板仍只读，不能从 UI 派活/中断/改模型。
+
+## 9. v0.4 点击蜜蜂查看真实子智能体对话
+
+### 9.1 实现与自动化
+
+- 版本升至 `0.4.0`。Host 名册 `subagentMode` 由 provider 的 `continuable` 能力决定；默认 `spawn` 为 `continuable`。`buildSwarmSnapshot` 输出 `subagent_mode`，兼容旧成员 fallback `continuable`。
+- Client 新增 `subagentChatAddress({parentSessionId, childSessionId, mode})` 与 `apply(ctx)` 注入的 `openConversation`：调用 `ctx.sidebarRight.openResource('dsh-resource://subagentchat/session/<child>?parent=<root>&mode=<mode>', { kind: 'subagentchat' })`，复用 DSH 自带子会话实时 Conversation。
+- 点击画布工蜂调用 `openMemberChat`：记录选中（模块级 map 按会话记忆）并打开/聚焦该工蜂的 `Swarm worker: <name>` 对话标签；工蜂档案增加「查看实时对话」按钮。`starting` 无 child id 禁用；`killed` 只允许查看 brief，不打开/重开对话。不传 `preferNewPane`，避免窄栏被切成不可读窄面板。
+- `node --test`：**35/35 通过**。新增断言：plugin 持久化的 `subagentMode === 'continuable'`；ui-bridge 输出 `subagent_mode`、legacy fallback 与 `unknown` 透传；client `body.meta.inject().openConversation` 调用 `openResource` 的精确地址/选项、非法 parent/child 不打开、mode 规范化与 URL 编码。字典中英文键与 `{name}` 占位符继续一致。
+
+### 9.2 真机验收
+
+1. `plugin_manager set_plugin`（include:dsh-swarm, enabled true）→ `application: applied`、无警告；Client HMR 更新。
+2. 启动真实 worker `chat-demo`（`Get-ChildItem` → PowerShell `Start-Sleep -Seconds 25` → `post_message @coordinator [done]`，不写文件）。真实窗口首次点击验证（初版 `preferNewPane:true`）：右栏分成两栏，左栏蜂群中 `@chat-demo` 绿色高亮、档案显示「执行中」与「查看实时对话」，右栏窄面板实时显示 `收到任务`、`正在运行命令 · Wait…`、`深度求索中，用时25秒…`。证明打开的是真实运行状态，但 612px 总宽下 Chat 仅约238px，阅读体验差，故改为新标签全宽打开。
+3. 改版后点击 `@chat-demo`：右栏保留 `Swarm 蜂群看板` 标签并新增活动标签 **`Swarm worker: chat-demo`**，整栏约515px 宽显示 DSH 原生会话：第一轮 `收到任务消息 12:33`、`已完成，用时36秒`、最终 `@coordinator [done] chat-demo: 实时对话查看验收完成。`，底部为原生输入框（continuable 工蜂可继续对话）。
+4. 实时更新：`chat-demo` 第一轮结束后，通过 `post_message` 发第二轮（PowerShell Sleep 25 再回报）。打开的 `Swarm worker: chat-demo` 标签自动新增 `收到任务消息 12:35`、运行中 `正在运行命令 · Wait twenty-five seconds in PowerShell`、`深度求索中，用时3秒…` 及停止按钮。截图裁剪保存 `docs/worker-conversation.png`（515×792，完整右侧栏含两标签）。
+5. 25 秒后同一标签继续自动出现 `已完成，用时31秒` 与第二轮最终回复 `@coordinator [done] chat-demo: 第二轮实时对话更新验收完成。`、用量/反馈按钮，无需切换或刷新。确认实时对话会随子会话日志更新。
+6. 切回 `Swarm 蜂群看板` 标签：`@chat-demo` 回到彩色休息蜂姿态，日志计数更新到 `38/38`，#35 brief、#36 第一轮回报、#37 第二轮消息、#38 第二轮回报均出现，无运行中测试 worker。`docs/ui-profile.png` 更新为含「查看实时对话」按钮的选中态截图。
+7. 选中记忆：通过模块级 `rememberedSelection` 记录，使切回蜂群时仍保持上次选中的蜜蜂与档案；HMR 会重置模块状态，属开发期预期。
+
+### 9.3 仍有限制 / 未验证
+
+- 自动测试不渲染真实 DOM/React；点击打开标签、实时运行/完成更新、切回蜂群均为真实 CUA 截图验收。`rememberedSelection` 的重挂载恢复由代码路径核对，未单独录制第二轮截图。
+- 本次只在当前已登录 owner、默认 `spawn` continuable provider、浅色主题、右栏约515–612px 条件下验证；未实际发送 native Chat 输入框追加消息（仅确认输入框存在/可用与 DSH 原生 continuable 机制），未验证 killed 归档按钮禁用交互的鼠标点击（单测/代码路径）。
+- 依赖内置 `dsh-client-ui-subagent`；若宿主 composition 禁用它，打开失败被 catch，仍可选择工蜂查看档案。
+- DSH 原生对话和 swarm 日志是不同通道：native 输入框追加消息可能驱动工蜂继续工作，但看板日志只显示工蜂/协调者主动 `post_message` 的帖子。

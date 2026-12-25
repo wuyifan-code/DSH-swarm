@@ -50,7 +50,7 @@ function seedBoard(store) {
     state.members = [
       { name: 'running', id: 'child-running', brief: 'b'.repeat(UI_BRIEF_TEXT_LIMIT + 5), model: { provider: 'p', model: 'm' }, createdAt: '2026-01-01T00:00:00.000Z' },
       { name: 'idle', id: 'child-idle', brief: 'idle brief', model: null, createdAt: '2026-01-01T00:00:01.000Z' },
-      { name: 'stopped', id: 'child-stopped', brief: 'stopped brief', createdAt: '2026-01-01T00:00:02.000Z' },
+      { name: 'stopped', id: 'child-stopped', brief: 'stopped brief', subagentMode: 'unknown', createdAt: '2026-01-01T00:00:02.000Z' },
       { name: 'gone', id: 'child-gone', brief: 'killed brief', killedAt: '2026-01-01T00:00:03.000Z', lastResult: { stopReason: 'completed' } },
       { name: 'newbie', id: null, brief: 'starting brief' },
     ]
@@ -103,6 +103,8 @@ test('snapshot maps live agent status, roster history, capacity, and bounded pos
   assert.equal(swarm.members[0].brief_truncated, true)
   assert.equal(swarm.members[0].brief_length, UI_BRIEF_TEXT_LIMIT + 5)
   assert.equal(swarm.members[3].last_result.stopReason, 'completed')
+  assert.equal(swarm.members[0].subagent_mode, 'continuable', 'legacy spawn records fall back to continuable')
+  assert.equal(swarm.members[2].subagent_mode, 'unknown', 'persisted non-continuable mode is exposed to the client')
   assert.equal(swarm.posts.length, UI_POST_LIMIT)
   assert.equal(swarm.hidden_older_count, store.peek('root-session').posts.length - UI_POST_LIMIT)
   assert.equal(swarm.posts[0].seq, 7)

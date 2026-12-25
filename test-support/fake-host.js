@@ -27,6 +27,7 @@ export function createFakeHost() {
     name: 'spawn',
     capabilities: { agentOptions: true, agentPreset: false, depthLimit: true },
     inheritsParentContext: false,
+    continuable: true,
   }
 
   const root = {

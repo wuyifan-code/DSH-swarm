@@ -68,6 +68,9 @@ export function buildSwarmSnapshot(ctx, store, requestedSessionId) {
     return {
       name: member.name,
       id: member.id ?? null,
+      subagent_mode: member.subagentMode === 'continuable' || member.subagentMode === 'one-shot' || member.subagentMode === 'unknown'
+        ? member.subagentMode
+        : 'continuable',
       status,
       model: member.model ?? null,
       brief: brief.text,

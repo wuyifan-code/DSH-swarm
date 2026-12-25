@@ -45,9 +45,13 @@ window.__ModuleLoader__.load({
       'status.starting': '苏醒中',
       'status.killed': '已移除',
       'stage.aria': '像素蜂群：点击工蜂查看档案',
-      'inspector.hint': '点一只蜜蜂，查看它的任务档案',
+      'inspector.hint': '点一只蜜蜂，打开它的实时对话与任务档案',
       'inspector.hintEmpty': '还没有工蜂。让协调者用 swarm add 唤醒第一批。',
       'inspector.close': '关闭工蜂档案',
+      'inspector.openChat': '查看实时对话',
+      'inspector.openChatHint': '在右侧栏打开 @{name} 的子智能体对话',
+      'inspector.openChatUnavailable': '子会话尚未就绪',
+      'inspector.openChatKilled': '已移除的工蜂仅保留档案，不再打开对话',
       'archive.toggle': '已移除 {count}',
       'archive.aria': '已移除的工蜂',
       'members.brief': '查看完整 brief',
@@ -106,9 +110,13 @@ window.__ModuleLoader__.load({
       'status.starting': 'Waking',
       'status.killed': 'Removed',
       'stage.aria': 'Pixel swarm: select a bee to open its profile',
-      'inspector.hint': 'Select a bee to open its assignment profile',
+      'inspector.hint': 'Select a bee to open its live conversation and assignment profile',
       'inspector.hintEmpty': 'No workers yet. Ask the coordinator to wake the first ones with swarm add.',
       'inspector.close': 'Close worker profile',
+      'inspector.openChat': 'Open live conversation',
+      'inspector.openChatHint': "Open @{name}'s subagent conversation in the sidebar",
+      'inspector.openChatUnavailable': 'Subagent conversation is not ready yet',
+      'inspector.openChatKilled': 'Removed workers keep their profile here; their conversation is not reopened',
       'archive.toggle': 'Removed ({count})',
       'archive.aria': 'Removed workers',
       'members.brief': 'View full brief',
@@ -142,6 +150,7 @@ window.__ModuleLoader__.load({
     const QUEEN_HUE = 43
     const BEE_STATES = new Set(['working', 'waiting', 'starting', 'stopped', 'landed', 'killed'])
     const HONEYCOMB_BG = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='24' viewBox='0 0 28 24'%3E%3Cpath d='M7 1l6 3.5v7L7 15 1 11.5v-7zM21 9l6 3.5v7L21 23l-6-3.5v-7z' fill='none' stroke='%23c98a2b' stroke-opacity='.22' stroke-width='1'/%3E%3C/svg%3E\")"
+    const rememberedSelection = new Map()
 
     function pad2(value) {
       return value < 10 ? `0${value}` : String(value)
@@ -202,6 +211,12 @@ window.__ModuleLoader__.load({
       }
       if (last < text.length) pieces.push({ text: text.slice(last), mention: false })
       return pieces
+    }
+
+    /** Canonical built-in right-sidebar chat resource address for one local subagent conversation. */
+    function subagentChatAddress({ parentSessionId, childSessionId, mode = 'continuable' }) {
+      const safeMode = mode === 'one-shot' || mode === 'unknown' ? mode : 'continuable'
+      return `dsh-resource://subagentchat/session/${encodeURIComponent(childSessionId)}?parent=${encodeURIComponent(parentSessionId)}&mode=${safeMode}`
     }
 
     function hashName(name) {
@@ -489,6 +504,14 @@ window.__ModuleLoader__.load({
         h('path', { d: 'M6 6l12 12M18 6 6 18', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' }))
     }
 
+    function ChatIcon() {
+      return h('svg', { width: 13, height: 13, viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': true, focusable: false },
+        h('path', { d: 'M4.5 6.5A3.5 3.5 0 0 1 8 3h8a3.5 3.5 0 0 1 3.5 3.5v5A3.5 3.5 0 0 1 16 15H9l-4.5 4v-4.3A3.5 3.5 0 0 1 4.5 13z', stroke: 'currentColor', strokeWidth: 1.8, strokeLinejoin: 'round' }),
+        h('circle', { cx: 8.5, cy: 9, r: 1, fill: 'currentColor' }),
+        h('circle', { cx: 12, cy: 9, r: 1, fill: 'currentColor' }),
+        h('circle', { cx: 15.5, cy: 9, r: 1, fill: 'currentColor' }))
+    }
+
     const ENTRY_CSS = `
 @keyframes dsh-hive-entry-flutter { 0%, 49.99% { transform: translateY(0); } 50%, 100% { transform: translateY(-1px); } }
 .dsh-hive-entry {
@@ -567,7 +590,7 @@ window.__ModuleLoader__.load({
 .dsh-hive-iconbtn.is-active { color: var(--dsw-alias-state-warn-primary); background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 12%, transparent); border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 22%, transparent); }
 .dsh-hive-iconbtn:disabled { opacity: .36; cursor: default; }
 .dsh-hive-iconbtn:focus-visible, .dsh-hive-bee:focus-visible, .dsh-hive-filter:focus-visible, .dsh-hive-button:focus-visible,
-.dsh-hive-search__clear:focus-visible, .dsh-hive-archive-toggle:focus-visible, .dsh-hive-archive-bee:focus-visible, .dsh-hive-close:focus-visible,
+.dsh-hive-search__clear:focus-visible, .dsh-hive-archive-toggle:focus-visible, .dsh-hive-archive-bee:focus-visible, .dsh-hive-close:focus-visible, .dsh-hive-openchat:focus-visible,
 .dsh-hive-messages:focus-visible, .dsh-hive-profile__brief summary:focus-visible {
   outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px;
 }
@@ -697,6 +720,19 @@ window.__ModuleLoader__.load({
   border: 1px solid transparent; background: transparent; color: var(--dsw-alias-label-secondary); cursor: pointer;
 }
 .dsh-hive-close:hover { color: var(--dsw-alias-label-primary); background: color-mix(in srgb, var(--dsw-alias-label-primary) 7%, transparent); }
+.dsh-hive-openchat {
+  flex: none; display: inline-flex; align-items: center; gap: 4px; height: 27px; padding: 0 9px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 30%, var(--dsw-alias-border-l1));
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 11%, var(--dsw-alias-bg-layer-1));
+  color: var(--dsw-alias-label-primary); font-size: 10.75px; font-weight: 700; white-space: nowrap; cursor: pointer;
+  transition: background-color .14s ease, border-color .14s ease;
+}
+.dsh-hive-openchat:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 19%, var(--dsw-alias-bg-layer-1));
+  border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 46%, var(--dsw-alias-border-l2));
+}
+.dsh-hive-openchat:disabled { opacity: .42; cursor: default; }
+.dsh-hive-openchat svg { flex: none; color: var(--dsw-alias-state-warn-primary); }
 .dsh-hive-status { display: inline-flex; align-items: center; gap: 4px; padding: 1.5px 7px; border-radius: 999px; font-size: 10px; font-weight: 700; line-height: 1.35; white-space: nowrap; color: var(--dsw-alias-label-secondary); background: color-mix(in srgb, var(--dsw-alias-label-secondary) 9%, transparent); }
 .dsh-hive-status__dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 .dsh-hive-status--working { color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 88%, var(--dsw-alias-label-primary)); background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 13%, transparent); }
@@ -916,7 +952,7 @@ window.__ModuleLoader__.load({
         post.truncated ? h('span', { className: 'dsh-hive-post__truncated' }, t('post.truncated', { length: post.length })) : null))
     }
 
-    function SwarmBoard({ sessionId, t }) {
+    function SwarmBoard({ sessionId, t, openConversation }) {
       const [snapshot, setSnapshot] = useState(null)
       const [loading, setLoading] = useState(true)
       const [error, setError] = useState(null)
@@ -925,11 +961,17 @@ window.__ModuleLoader__.load({
       const [filter, setFilter] = useState('all')
       const [query, setQuery] = useState('')
       const [follow, setFollow] = useState(true)
-      const [selectedName, setSelectedName] = useState(null)
+      const [selectedName, setSelectedNameState] = useState(() => rememberedSelection.get(sessionId) ?? null)
       const [showArchive, setShowArchive] = useState(false)
       const etagRef = useRef('')
       const manualRef = useRef(null)
       const scrollerRef = useRef(null)
+
+      const setSelectedName = useCallback((name) => {
+        if (name) rememberedSelection.set(sessionId, name)
+        else rememberedSelection.delete(sessionId)
+        setSelectedNameState(name)
+      }, [sessionId])
 
       useEffect(() => {
         let alive = true
@@ -943,7 +985,7 @@ window.__ModuleLoader__.load({
         setFilter('all')
         setQuery('')
         setFollow(true)
-        setSelectedName(null)
+        setSelectedNameState(rememberedSelection.get(sessionId) ?? null)
         setShowArchive(false)
         etagRef.current = ''
 
@@ -1036,9 +1078,17 @@ window.__ModuleLoader__.load({
         if (el) el.scrollTop = el.scrollHeight
       }, [])
 
-      const toggleBee = useCallback((name) => {
-        setSelectedName((current) => current === name ? null : name)
-      }, [])
+      const openMemberChat = useCallback((member) => {
+        if (!member) return
+        setSelectedName(member.name)
+        if (member.killed_at || member.status === 'killed') return
+        if (!member.id || !snapshot || !snapshot.root_id || typeof openConversation !== 'function') return
+        openConversation({
+          parentSessionId: snapshot.root_id,
+          childSessionId: member.id,
+          mode: member.subagent_mode || 'continuable',
+        })
+      }, [openConversation, setSelectedName, snapshot])
 
       const title = swarm
         ? (swarm.title === UNTITLED ? t('untitled') : swarm.title)
@@ -1107,15 +1157,15 @@ window.__ModuleLoader__.load({
                   'data-status': slot.status,
                   'data-bee-name': slot.member.name,
                   'aria-pressed': isSelected,
-                  'aria-label': `@${slot.member.name} · ${statusLabel}${isSelected ? ' · ' + t('inspector.close') : ' · ' + t('inspector.hint')}`,
-                  title: `@${slot.member.name} · ${statusLabel}`,
+                  'aria-label': `@${slot.member.name} · ${statusLabel} · ${t('inspector.openChatHint', { name: slot.member.name })}`,
+                  title: `@${slot.member.name} · ${statusLabel} · ${t('inspector.openChat')}`,
                   style: {
                     left: `${slot.x.toFixed(2)}%`, top: `${slot.y.toFixed(2)}%`,
                     '--bee-accent': slot.accent,
                     '--bee-delay': `-${(index * 0.07).toFixed(2)}s`,
                     '--bob-delay': `-${(index * 0.29).toFixed(2)}s`,
                   },
-                  onClick: () => toggleBee(slot.member.name),
+                  onClick: () => openMemberChat(slot.member),
                 },
                 h('span', { className: 'dsh-hive-bee__art' }, h(PixelBee, {
                   name: slot.member.name, state: slot.status, size: 48, delay: `-${(index * 0.07).toFixed(2)}s`,
@@ -1136,6 +1186,14 @@ window.__ModuleLoader__.load({
                         h('span', { className: 'dsh-hive-profile__name' }, `@${selected.name}`),
                         h(StatusPill, { status: selectedStatus, t })),
                       h('div', { className: 'dsh-hive-profile__model', title: modelTitle }, model)),
+                    h('button', {
+                      type: 'button', className: 'dsh-hive-openchat',
+                      disabled: !selected.id || selectedStatus === 'killed',
+                      title: selectedStatus === 'killed' ? t('inspector.openChatKilled') : selected.id ? t('inspector.openChatHint', { name: selected.name }) : t('inspector.openChatUnavailable'),
+                      'aria-label': selectedStatus === 'killed' ? t('inspector.openChatKilled') : selected.id ? t('inspector.openChatHint', { name: selected.name }) : t('inspector.openChatUnavailable'),
+                      'data-dsh-swarm': 'open-chat',
+                      onClick: () => openMemberChat(selected),
+                    }, h(ChatIcon), t('inspector.openChat')),
                     h('button', {
                       type: 'button', className: 'dsh-hive-close', title: t('inspector.close'), 'aria-label': t('inspector.close'),
                       onClick: () => setSelectedName(null),
@@ -1167,7 +1225,8 @@ window.__ModuleLoader__.load({
                         key: member.name, type: 'button',
                         className: `dsh-hive-archive-bee${selectedName === member.name ? ' is-selected' : ''}`,
                         'aria-pressed': selectedName === member.name,
-                        onClick: () => setSelectedName(member.name),
+                        title: t('inspector.openChatKilled'),
+                        onClick: () => openMemberChat(member),
                       }, h(PixelBee, { name: member.name, state: 'killed', size: 24 }), `@${member.name}`)))
                     : null))),
           h('section', { className: 'dsh-hive-feed' },
@@ -1221,6 +1280,19 @@ window.__ModuleLoader__.load({
 
     function apply(ctx) {
       const t = ctx.locale.bind(NAMESPACE)
+      const openConversation = ({ parentSessionId, childSessionId, mode } = {}) => {
+        if (typeof parentSessionId !== 'string' || parentSessionId.length === 0
+          || typeof childSessionId !== 'string' || childSessionId.length === 0) return false
+        try {
+          ctx.sidebarRight.openResource(subagentChatAddress({ parentSessionId, childSessionId, mode }), {
+            kind: 'subagentchat',
+          })
+          return true
+        } catch (error) {
+          if (typeof console !== 'undefined') console.warn('[dsh-swarm] could not open subagent conversation', error)
+          return false
+        }
+      }
       ctx.effect(() => ctx.locale.register(NAMESPACE, { zh, en }), 'dsh-swarm: ui copy')
       ctx.effect(() => ctx.sidebarRightTabs.register({
         id: TAB_ID,
@@ -1240,6 +1312,7 @@ window.__ModuleLoader__.load({
         name: 'sidebar.right.pane.tab',
         key: TAB_ID,
         locale: NAMESPACE,
+        inject: () => ({ openConversation }),
       }, SwarmBoard)), 'dsh-swarm: board body')
       ctx.effect(() => ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register({
         name: 'conversation.session.header.actions',
@@ -1257,7 +1330,7 @@ window.__ModuleLoader__.load({
       apply,
       __test: {
         zh, en, STATUS_ORDER, FILTERS, WORKER_HUES, QUEEN_HUE, formatClock, statusKey, countStatuses, postRole, filterPosts,
-        splitMentions, hashName, hueFor, paletteFor, accentFor, buildBeeSprite, stageMembers, hiveSlots, queenStatus,
+        splitMentions, subagentChatAddress, hashName, hueFor, paletteFor, accentFor, buildBeeSprite, stageMembers, hiveSlots, queenStatus,
         TAB_ID, TAB_KIND, SNAPSHOT_PATH,
       },
     }

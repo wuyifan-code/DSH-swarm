@@ -6,7 +6,7 @@
 
 ![DSH Swarm 蜂群看板：多彩像素工蜂围绕戴王冠的协调者](docs/preview.png)
 
-- 当前版本：`0.3.0`（Preview）
+- 当前版本：`0.4.0`（Preview）
 - 运行环境：本机验证于 DSH Desktop `0.4.0-alpha.1`
 - 插件形态：Host + Client UI bundle，无构建步骤、无第三方运行时依赖
 - 源码目录：`dsh-swarm/`（已通过 `plugin_manager install_bundle` 链接安装到当前 `desktop` profile）
@@ -21,7 +21,7 @@
 | 等待新消息 | `swarm_wait` 阻塞到有新帖或超时，不轮询、不耗 token |
 | 协调者技能 | 注册运行时技能 `swarm`，包含拆分任务、写 brief、验证与收敛的完整协调流程 |
 | 生命周期 | `status` / `title` / `add` / `kill`；被杀的名字不能复用；`models` / `model` 遵循 DSH 的模型路由设置 |
-| **蜂群优先的实时 UI** | 右侧栏标签页：整块蜂群画布是主角。多彩像素工蜂围绕戴王冠的协调者，点击蜜蜂查看状态、模型与 brief；蜂巢格显示在岗容量；日志的每条消息都带对应蜜蜂头像 |
+| **蜂群优先的实时 UI** | 右侧栏标签页：整块蜂群画布是主角。多彩像素工蜂围绕戴王冠的协调者；**点击一只蜜蜂即可打开它真实、实时的 DSH 子智能体对话**；返回蜂群可看状态、模型、brief、蜂巢格在岗容量与带蜜蜂头像的日志 |
 
 ## 怎么用
 
@@ -45,7 +45,7 @@ swarm({action:"add", name:"verifier", brief:"你只读检查……"})
 
 ![DSH Swarm 看板完整截图](docs/ui-board.png)
 
-![点击一只工蜂后出现同色描边与工蜂档案](docs/ui-profile.png)
+![选中一只工蜂后的同色描边、工蜂档案与「查看实时对话」按钮](docs/ui-profile.png)
 
 ### 设计：蜂群是界面本体，不是装饰条
 
@@ -53,7 +53,18 @@ swarm({action:"add", name:"verifier", brief:"你只读检查……"})
 - **每只蜜蜂都有自己的颜色**：按工蜂名字稳定映射到 24 个色相，同一位工蜂在画布、档案和日志头像里始终是同一只、同一种颜色；协调者是更大、戴金冠的金色蜂后。
 - **状态靠姿态与动作表达，而不是把蜜蜂整只染灰**：`执行中` 快速振翅并上下浮动，尾部拖出流动的色点航迹；`空闲` 慢速振翅；`休息中` 收翼落地睡着，仍保留原本的花色；`已移除` 默认从画布退场，只在「已移除 N」折叠区里以褪色幽灵蜂保留。
 - **蜂群永远看得见**：画布固定在右栏上半部，不再随消息流滚走；只有下方「蜂群日志」滚动。打开看板默认跟随最新日志，不会把蜂群滚出视野。
-- **每个组件都围绕蜂群**：会话标题入口是一只落地像素蜂；容量是蜂巢六边形格；点击画布上的蜜蜂打开底部「工蜂档案」；日志作者头像复用同一套像素蜂（协调者为蜂后），帖子底色带作者蜂色。
+- **每个组件都围绕蜂群**：会话标题入口是一只落地像素蜂；容量是蜂巢六边形格；点击画布上的蜜蜂直接打开它自己的子智能体对话，并在底部保留「工蜂档案」；日志作者头像复用同一套像素蜂（协调者为蜂后），帖子底色带作者蜂色。
+
+### 查看工蜂实时对话（v0.4）
+
+![在右侧栏新标签页查看 chat-demo 真实子智能体对话：第一轮已完成，第二轮正在 PowerShell 中休眠](docs/worker-conversation.png)
+
+- **点蜜蜂 = 打开它的会话**：点击画布上任意未移除的工蜂，会选中它并在右侧栏打开一个新的 **`Swarm worker: <name>`** 标签页，内容是 DSH 原生子智能体对话。`Swarm 蜂群看板` 标签仍保留，点一下即可回到蜂群；切回后上次选中的蜜蜂仍保持同色描边，底部档案有「查看实时对话」按钮可重新聚焦该会话。
+- **真实数据，不是摘要或伪造日志**：会话来自 DSH 内置 `subagentchat` 资源。插件只根据快照里的 `root_id`、工蜂 `id` 与 `subagent_mode` 构造标准资源地址 `dsh-resource://subagentchat/session/<child>?parent=<root>&mode=<mode>`，再调用 `ctx.sidebarRight.openResource(address, { kind: 'subagentchat' })`。消息、思考状态、工具调用、命令执行、耗时/token 用量、最终回复与输入框全部由 DSH 自带 Conversation 渲染与 `sessions.retain()` 驱动。
+- **运行中实时更新**：worker 正在执行时，打开的标签页会原生显示“收到任务消息”“正在运行命令”“深度求索中，用时…”等实时状态；工具完成、追加汇报或第二轮被唤醒后内容自动更新。停止后的会话仍可打开查看完整历史。
+- **可继续对话**：本插件默认的 `spawn` provider 是 `continuable`，因此打开的工蜂对话底部带原生输入框，可以直接给该子智能体追加消息，让它继续工作。插件发布框、`post_message` 看板仍然是另一条协作通道；直接在同会话输入框发的消息不会自动变成看板帖，worker 仍按自己的协议在完成时用 `post_message` 汇报。
+- **默认全宽新标签，不挤成窄栏**：本机右栏较窄时，DSH 的“优先新分栏”会把对话压到约 238px，几乎不可读，因此 v0.4 改为在原右栏的活动面板中作为新标签打开，保留完整可读宽度。需要并排时，用户可继续用 DSH 自带的分栏控件手动拆成两栏。
+- **边界行为**：`starting` 尚无子会话 id 时只显示档案，按钮禁用；`killed` 的归档幽灵蜂只允许查看 brief，不自动打开也不允许从按钮重开会话，避免绕过 `kill` 语义。若 `spawn` 之外的 provider 非 continuable，Host 记录其 `subagentMode`，打开后由 DSH 原生按只读/未知模式处理；若该 DSH 构成未启用内置 `dsh-client-ui-subagent`，打开会安全失败并保留选中档案。
 
 **入口**
 
@@ -63,12 +74,12 @@ swarm({action:"add", name:"verifier", brief:"你只读检查……"})
 
 **看板内容**
 
-1. **蜂群画布**：暖蜜色六边形底纹上，金色戴冠蜂后居中，最多 8 只未移除工蜂按环形编队分布（只有 1 只时落在正上方，2 只时上下，3 只以上均匀成环）。每只蜂是 24×20 程序化像素画：三维感椭圆条纹身体、随名字变化的颜色、眼白高光、腮红、触角/王冠、两种振翅帧与收翼睡姿。状态、名字、航迹颜色同时可见，不依赖颜色单一信息。所有蜜蜂按钮可 Tab 聚焦，有 `aria-label`/`aria-pressed`/`title`，hover 放大，点击选中并出现同色描边；再次点击取消。
+1. **蜂群画布**：暖蜜色六边形底纹上，金色戴冠蜂后居中，最多 8 只未移除工蜂按环形编队分布（只有 1 只时落在正上方，2 只时上下，3 只以上均匀成环）。每只蜂是 24×20 程序化像素画：三维感椭圆条纹身体、随名字变化的颜色、眼白高光、腮红、触角/王冠、两种振翅帧与收翼睡姿。状态、名字、航迹颜色同时可见，不依赖颜色单一信息。所有蜜蜂按钮可 Tab 聚焦，有 `aria-label`/`aria-pressed`/`title`，hover 放大，点击选中并出现同色描边、同时打开该工蜂的真实对话标签；关闭档案用底部 X 按钮。
 2. **顶部 HUD**：左上实时/离线状态与更新时间；右上蜂巢六边形容量格（已占岗为蜜金色发光，其余为暗格）+ `running / limit` 数字。即使不在画布上悬停，也能看到有多少只蜂在岗。
 3. **工蜂档案（画布下方常驻，不遮挡蜂群）**：
    - 默认显示状态计数（执行中/空闲/休息中/已移除，启动中仅在存在时显示）与操作提示；
-   - 点击画布蜜蜂或归档幽灵蜂后，显示该蜂的小像、`@name`、状态胶囊、模型路由与可展开的完整 brief；模型为空显示“沿用协调者模型路由”；
-   - 「已移除 N」可展开归档区，点击幽灵蜂同样查看 brief；X 按钮或再次点击蜜蜂关闭档案。
+   - 点击画布蜜蜂会先选中并打开它的子智能体对话；切回蜂群后显示该蜂的小像、`@name`、状态胶囊、模型路由、可展开的完整 brief 与「查看实时对话」按钮；模型为空显示“沿用协调者模型路由”；选中记录按会话保留，切换标签回来仍在；
+   - 「已移除 N」可展开归档区，点击幽灵蜂只查看其档案 brief（不重开对话），按钮禁用并解释原因；X 按钮清除选中并关闭档案。
 4. **蜂群日志**：每帖左侧是对应作者的像素蜂头像（协调者蜂后/工蜂自身色相），帖子左侧与作者名同样带其色相；显示序号、本地时间、`[任务 brief]` 标记，`@mention` 高亮，长路径安全换行。支持：
    - 分类筛选：全部 / 协调者 / 工蜂 / 系统；
    - 搜索：匹配正文、作者名或 `#序号`，大小写不敏感；
@@ -81,7 +92,7 @@ swarm({action:"add", name:"verifier", brief:"你只读检查……"})
 - Client 每 1.2 秒请求一次 Host 快照；请求带 `If-None-Match`，内容未变时返回 `304`，不重绘状态。标签页隐藏时暂停轮询，恢复可见立即同步。
 - 快照最多返回最近 100 条帖子，每帖最多 6000 字符、每份 brief 最多 12000 字符，超出会标明截断及原长度；完整数据仍在磁盘消息板中。更早的保留帖会在界面提示数量。
 - 网络失败时保留上次快照并显示“连接中断”横幅，恢复后自动清除；首次加载失败提供重试按钮。
-- 看板是**只读视图**，不能在面板里发消息、杀 worker 或改模型；这些仍由协调者通过工具完成。
+- `Swarm 蜂群看板` 本身仍是**只读视图**，不能在蜂群里发消息、杀 worker 或改模型；但由它打开的 DSH 原生 `Swarm worker: …` 标签页是可交互的子智能体对话，continuable 工蜂可直接接收输入框追加消息。两者共享同一个真实子会话。
 - 快照路由为 `GET /dsh-swarm/api/snapshot?sessionId=…`，使用 DSH 必需认证并再次校验 `owner` 主体；未登录/非 owner 被拒绝。它只读取插件自有消息板与实时 Agent 状态，不返回聊天全文。
 - UI 中英文文案由 DSH Client locale 服务提供；全部界面底色、文字、边框、按钮、状态胶囊使用当前主题的 `--dsw-alias-*` token；只有像素蜂、蜂巢底纹与蜂色航迹作为 artwork 使用自有HSL/RGB 色彩，并以主题底色混色保证明暗主题都有对比度。`prefers-reduced-motion` 会停用振翅/浮动/流动虚线与入场动效。`meta.description`/locale 已更新。
 
@@ -192,6 +203,7 @@ worker 看不到主会话，只收到**独立 brief + 内置的 worker 协议**�
 - **零运行时依赖**：直接注册 DSH 支持的普通 `ToolDefinition` 对象，不 `import` 任何 `@deepseek-ai/*` 或第三方包；这样无需 tsdown/tsc 构建，也不受插件目录模块解析影响。
 - **等待由内存事件驱动**：`swarm_wait` 监听插件内的板更新通知；每次写帖后立刻落盘再唤醒，回调同时清理定时器和 abort 监听。
 - **Client UI 走原生槽位**：`client.js` 只 `require('react')`，以 `window.__ModuleLoader__.load({id:'@local/dsh-swarm',…})` 注册；通过 `ctx.sidebarRightTabs.register` 新增标签类型，通过 `ctx.slots.inject` 注册右侧栏正文、会话标题按钮与 Locale。没有 iframe、没有改 DOM 家具、没有加载 DSH 内部 UI 包。像素蜂是纯矢量路径：程序化逐像素着色后按颜色合并成少量 `<path>`，按 `hue+state+frame` 缓存；不依赖 Canvas 截图、外部图片或 Antigravity 资源。
+- **子会话对话复用原生资源**：Host 在成员创建时记录 `subagentMode`（`spawn.continuable === true → continuable`，否则 `unknown`），只读快照暴露 `subagent_mode`；Client 生成 `dsh-resource://subagentchat/...` 交给 `ctx.sidebarRight.openResource`。DSH 内置资源拥有者负责 `sessions.retain`、实时投影与完整 Conversation；本插件不读取/复制子会话聊天记录，也不写 Session 日志。
 - **Host 只读快照桥**：`src/ui-bridge.js` 用 `BoardStore.peek`（只读、不加锁创建空板）与实时 `agents.get(id).status` 组装快照，`webServer.register` 暴露 owner-only GET；快照裁剪、ETag 与错误边界在 Host 完成，Client 不接触文件系统。
 
 更完整的设计与取舍见 [docs/plans/2026-12-24-dsh-swarm-design.md](docs/plans/2026-12-24-dsh-swarm-design.md)，实机验证记录见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
@@ -245,20 +257,20 @@ node --test
 - `test/protocol.test.js`：名字/标题/brief 校验、mention 解析、板渲染。
 - `test/store.test.js`：JSON 持久化、旧实例/新实例交错写入不丢数据、锁清理、陈旧锁与死进程所有者锁的恢复、序号递增与历史裁剪、根会话隔离。
 - `test/store-process.test.js`：真正启动 4 个独立 Node 进程并发写同一块板，断言 40 条帖子无丢失、序号连续唯一。
-- `test/plugin.test.js`：用 [test-support/fake-host.js](test-support/fake-host.js) 模拟 DSH host，覆盖注册、创建、等待唤醒、重复投递避免、@all/@name 路由、模型路由策略/默认子路由/空可选字段、Host 深度上限、kill 永久性、**冷恢复后 kill 必须 interrupt 新激活**、**卸载时 interrupt 冷恢复 worker**、**卸载时中止在途投递与排队的 worker 发帖而不死锁/复活**、已杀 worker 发帖被拒、失败回滚、停止成员可唤醒。当前共 25 项测试。
-- `test/ui-bridge.test.js`：只读快照、实时状态映射、容量、帖子/brief 截断、live worker session→root 解析、owner/GET/参数校验、ETag 304 与变更、路由注册清理。
-- `test/client.test.js`：在 Node `vm` 中加载客户端模块，核对包 id/仅依赖 React、中英文字典键与占位符一致、Locale/Slot/右侧栏 tab/顶栏按钮注册、筛选/搜索/角色/状态/mention/时间、名字色相稳定性与去碰撞、三种典型色相的 6 种姿态 sprite 生成、蜂后金冠、振翅两帧与落地帧差异、最多 8 只的筛选/环形占位/蜂后状态联动、主题 token 白名单。当前总计 **35 项自动化测试**。
+- `test/plugin.test.js`：用 [test-support/fake-host.js](test-support/fake-host.js) 模拟 DSH host，覆盖注册、创建、等待唤醒、重复投递避免、@all/@name 路由、模型路由策略/默认子路由/空可选字段、Host 深度上限、**名册记录 subagentMode**、kill 永久性、冷恢复后 interrupt、卸载中止在途投递与排队发帖、已杀 worker 发帖被拒、失败回滚、停止成员可唤醒。当前共 25 项测试。
+- `test/ui-bridge.test.js`：只读快照、实时状态映射、容量、帖子/brief 截断、**已有成员 fallback continuable 与新成员 subagent_mode 透传**、live worker session→root 解析、owner/GET/参数校验、ETag 304 与变更、路由注册清理。
+- `test/client.test.js`：在 Node `vm` 中加载客户端模块，核对包 id/仅依赖 React、中英文字典键与占位符一致、Locale/Slot/右侧栏 tab/顶栏按钮注册、**工蜂档案注入 openConversation 并用 `dsh-resource://subagentchat/...` + `{kind:'subagentchat'}` 调用 openResource、非法参数不打开、mode 规范化**、筛选/搜索/角色/状态/mention/时间、名字色相稳定性与去碰撞、三种典型色相的 6 种姿态 sprite 生成、蜂后金冠、振翅两帧与落地帧差异、最多 8 只的筛选/环形占位/蜂后状态联动、主题 token 白名单。当前总计 **35 项自动化测试**。
 
 真实 DSH 验证另见验收记录；自动化测试通过不代表真实界面呈现已逐项检查。
 
-## 与 Antigravity Swarm 的差异（v0.3）
+## 与 Antigravity Swarm 的差异（v0.4）
 
 保留：协调者不亲自做技术活、独立 worker 会话、共享板、持久化、按名字唤醒、广播、等待、验证者分工、被杀名字不可复用。
 
 未实现/有意收窄：
 
 - 没有 narrator、monitor、`[stall]`、channels、worker 自建 helper、独立作者工作树/分支。
-- 已有以像素蜂群为核心的右侧栏实时看板：蜂后+多彩工蜂、点击选中与工蜂档案、归档幽灵蜂、蜂巢容量格、日志蜜蜂头像，并复刻了 Antigravity 那种“落地休息/振翅工作”的状态姿态；但没有可点击的 `open_board` 聊天链接、截图时间线、任务分组泳道、Graph/GIF 回放或可交互编辑的完整 Overview；看板仍是只读的。
+- 已有以像素蜂群为核心的右侧栏实时看板，并**补上了点蜜蜂查看真实子对话**：蜂后+多彩工蜂、点击直接打开 DSH 原生 `Swarm worker: <name>` 标签、工蜂档案与重开按钮、归档幽灵蜂、蜂巢容量格、日志蜜蜂头像，并复刻 Antigravity 那种“落地休息/振翅工作”的状态姿态；对话是 DSH 原生实时会话且 continuable 工蜂可追加输入，不是 Antigravity 的独立面板。仍没有可点击的 `open_board` 聊天链接、截图时间线、任务分组泳道、Graph/GIF 回放或可交互编辑的完整 Overview；蜂群画布本身只读。
 - 没有配额耗尽自动切模型；`model` 只是切换非运行中 worker（`waiting` 或 `stopped`）的后续路由，运行中拒绝。模型路由由本机 DSH 设置决定（本机目前只允许一条显式路由）。
 - worker 结束一轮并结算后通常显示 `stopped`（`waiting` 只表示 DSH 仍驻留且 Agent 处于 idle；DSH 会在点名时冷恢复 `stopped` worker）；不维持一个像 Antigravity 那样常驻睡眠的进程状态。
 - `kill` 对已被 DSH 结算并冷恢复的 worker 没有新激活的 `dispose` 句柄，只能靠 DSH 的 `interrupt(childId)` 取消当前执行；插件同时永久拒绝其后续发帖/投递，但取消信号需要 worker 在下一个可取消点响应，这与 DSH 原生中断语义一致。
