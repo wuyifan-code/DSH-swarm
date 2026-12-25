@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "DSH Swarm",
-    "description": "Run parallel DSH subagents that collaborate through a shared message board, with a live Swarm board in the right sidebar. Open it from the Swarm button in the session header or the right sidebar + guide. Adds swarm, post_message, read_board, and swarm_wait tools plus the swarm skill; workers share the coordinator's working directory."
+    "description": "Run parallel DSH subagents that collaborate through a shared message board, with a swarm-first live hive board in the right sidebar. Colorful pixel bees orbit their crowned coordinator; select a bee for status, model, and brief. Honeycomb cells show on-duty capacity, and every hive-log entry carries its bee avatar. Open it from the pixel-bee Swarm button or the right sidebar + guide."
   }
 }

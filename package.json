@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-swarm",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Run parallel DSH subagents that collaborate through a shared swarm message board, with a live in-app board.",
   "type": "module",

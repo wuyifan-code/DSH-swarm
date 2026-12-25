@@ -116,8 +116,11 @@ test('client applies locale, right-sidebar tab type, body slot, and header butto
   assert.equal(effects.length, 4)
 })
 
-test('client pure helpers cover status counts, post roles, filters, mentions, scene nodes, and time formatting', () => {
-  const { statusKey, countStatuses, postRole, filterPosts, splitMentions, sceneNodes, formatClock } = loadClient().__test
+test('client pure helpers cover status, filters, mentions, hues, pixel sprites, swarm slots, and time', () => {
+  const {
+    statusKey, countStatuses, postRole, filterPosts, splitMentions, formatClock,
+    hashName, hueFor, QUEEN_HUE, WORKER_HUES, accentFor, buildBeeSprite, stageMembers, hiveSlots, queenStatus,
+  } = loadClient().__test
   assert.equal(statusKey('working'), 'working')
   assert.equal(statusKey('starting'), 'starting')
   assert.equal(statusKey('unexpected'), 'stopped')
@@ -153,19 +156,64 @@ test('client pure helpers cover status counts, post roles, filters, mentions, sc
   assert.equal(formatClock(sameDay.toISOString()), '09:05:07')
   assert.equal(formatClock('not-a-date'), '')
 
-  const lone = sceneNodes([{ name: 'solo', status: 'working' }])
-  assert.equal(lone[0].x, 50)
-  assert.equal(lone[0].y, 20)
-  assert.equal(lone[0].status, 'working')
-  const many = Array.from({ length: 10 }, (_, index) => ({ name: `w${index}`, status: index === 9 ? 'killed' : 'stopped' }))
-  const ring = plain(sceneNodes(many))
-  assert.equal(ring.length, 8)
-  assert.equal(ring[0].member.name, 'w2')
-  assert.equal(ring[7].status, 'killed')
-  for (const node of ring) {
-    assert.ok(node.x >= 12 && node.x <= 88, `x ${node.x}`)
-    assert.ok(node.y >= 20 && node.y <= 80, `y ${node.y}`)
+  assert.equal(hueFor('coordinator', true), QUEEN_HUE)
+  assert.equal(hashName('alpha'), hashName('alpha'))
+  assert.notEqual(hashName('alpha'), hashName('beta'))
+  const alphaHue = hueFor('alpha')
+  assert.ok(WORKER_HUES.includes(alphaHue))
+  assert.notEqual(alphaHue, hueFor('beta'))
+  assert.match(accentFor(alphaHue), /^hsl\(/)
+
+  for (const hue of [QUEEN_HUE, alphaHue, hueFor('beta')]) {
+    for (const state of ['working', 'waiting', 'starting', 'stopped', 'landed', 'killed']) {
+      const sprite = buildBeeSprite(hue, state, 0, hue === QUEEN_HUE)
+      assert.ok(sprite.paths.length > 8, `${state} hue ${hue} should have shaded color layers`)
+      assert.ok(sprite.paths.every((path) => path.d.startsWith('M') && path.fill))
+    }
   }
+  const queenSprite = plain(buildBeeSprite(QUEEN_HUE, 'working', 0, true))
+  const workerSprite = plain(buildBeeSprite(alphaHue, 'working', 0, false))
+  assert.ok(queenSprite.paths.some((path) => path.fill === 'rgb(255, 205, 72)'), 'queen wears the gold crown')
+  assert.equal(workerSprite.paths.some((path) => path.fill === 'rgb(255, 205, 72)'), false)
+  const frameA = JSON.stringify(buildBeeSprite(alphaHue, 'working', 0, false).paths)
+  const frameB = JSON.stringify(buildBeeSprite(alphaHue, 'working', 1, false).paths)
+  const landed = JSON.stringify(buildBeeSprite(alphaHue, 'landed', 0, false).paths)
+  assert.notEqual(frameA, frameB, 'the two flying poses differ for wing flapping')
+  assert.notEqual(frameA, landed, 'landed wings differ from flying wings')
+  assert.equal(buildBeeSprite(alphaHue, 'unknown-state', 0, false).state, 'working')
+
+  const members = [
+    { name: 'alpha', status: 'working', created_at: '1' },
+    { name: 'beta', status: 'stopped', created_at: '2' },
+    { name: 'gone', status: 'killed', killed_at: 'x' },
+    { name: 'delta', status: 'waiting', created_at: '3' },
+  ]
+  const ring = plain(hiveSlots(members))
+  assert.deepEqual(ring.map((slot) => slot.member.name), ['alpha', 'beta', 'delta'])
+  assert.deepEqual(ring.map((slot) => slot.status), ['working', 'stopped', 'waiting'])
+  assert.equal(ring[0].hue, hueFor('alpha'))
+  assert.equal(ring[0].x, 50)
+  assert.ok(Math.abs(ring[0].y - 20) < 1e-9)
+  for (const slot of ring) {
+    assert.ok(slot.x >= 13 && slot.x <= 87, `x ${slot.x}`)
+    assert.ok(slot.y >= 20 && slot.y <= 80, `y ${slot.y}`)
+    assert.equal(slot.accent, accentFor(slot.hue))
+  }
+
+  const many = Array.from({ length: 10 }, (_, index) => ({
+    name: `w${index}`,
+    status: index < 2 ? 'working' : index === 9 ? 'starting' : 'stopped',
+    created_at: String(100 - index),
+  }))
+  const picked = plain(stageMembers(many).map((member) => member.name))
+  assert.equal(picked.length, 8)
+  for (const required of ['w0', 'w1', 'w9', 'w2']) assert.ok(picked.includes(required), required)
+  assert.equal(picked.includes('w8'), false)
+  assert.equal(stageMembers(members).length, 3)
+  assert.equal(queenStatus({ working: 1, waiting: 0, stopped: 2, starting: 0 }), 'working')
+  assert.equal(queenStatus({ working: 0, waiting: 1, stopped: 1, starting: 0 }), 'waiting')
+  assert.equal(queenStatus({ working: 0, waiting: 0, stopped: 2, starting: 1 }), 'working')
+  assert.equal(queenStatus({ working: 0, waiting: 0, stopped: 2, starting: 0 }), 'stopped')
 })
 
 test('client styles use only the observed DSH alias tokens and prefix every class', () => {
