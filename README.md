@@ -1,15 +1,21 @@
 # DSH Swarm
 
-把 Antigravity Swarm 的核心协作方式移植到 DeepSeek Harness（DSH）的插件：
+[![CI](https://github.com/wuyifan-code/DSH-swarm/actions/workflows/ci.yml/badge.svg)](https://github.com/wuyifan-code/DSH-swarm/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![GitHub release](https://img.shields.io/github/v/release/wuyifan-code/DSH-swarm?include_prereleases&sort=semver)](https://github.com/wuyifan-code/DSH-swarm/releases)
 
-> **协调者 + 多个独立会话的 worker + 一块共享消息板**
+> **Coordinator + independent-session workers + a shared message board — with a living pixel hive in your sidebar.**
+
+DSH Swarm 是一个面向 [DeepSeek Harness（DSH）](https://github.com/deepseek-ai/deepseek-harness) 的**开源社区插件**，把 Antigravity Swarm 的协作模式带到 DSH：**协调者 + 多个独立会话的 worker + 一块共享消息板**。插件使用 DSH 原生子 Agent、工具、技能和右侧栏槽位；代码与像素美术均为本项目原创。
 
 ![DSH Swarm 蜂群看板：多彩像素工蜂围绕戴王冠的协调者](docs/preview.png)
 
 - 当前版本：`0.4.0`（Preview）
-- 运行环境：本机验证于 DSH Desktop `0.4.0-alpha.1`
+- 仓库：[wuyifan-code/DSH-swarm](https://github.com/wuyifan-code/DSH-swarm) · 许可证：[MIT](LICENSE)
+- 包名：`dsh-plugin-swarm`（npm 尚未发布，当前请从本仓库源码安装）
+- 运行环境：在 DSH Desktop `0.4.0-alpha.1` 上实机验证；`engines.dsh: ^0.4.0-alpha.1`
 - 插件形态：Host + Client UI bundle，无构建步骤、无第三方运行时依赖
-- 源码目录：`dsh-swarm/`（已通过 `plugin_manager install_bundle` 链接安装到当前 `desktop` profile）
+- 贡献：欢迎提交 [Issue](https://github.com/wuyifan-code/DSH-swarm/issues) 和 Pull Request，见 [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## 现在能做什么
 
@@ -202,7 +208,7 @@ worker 看不到主会话，只收到**独立 brief + 内置的 worker 协议**�
 - **协调状态由插件自己持久化且不信任进程内旧缓存**：消息板和名册不进 Session 日志，而是每个根会话一个 JSON 文件。每次读改写都在跨进程文件锁内重新读盘，写入用唯一临时文件再 rename；锁带随机归属 token，所有者死亡可立即回收，恢复的旧持锁者不能删除新所有者的锁。同一进程内再用按根会话、可被插件卸载中止的异步锁串行投递与写操作。这样插件重载、旧实例的延迟回调或多个共享 `DSH_HOME` 的 DSH 进程都不会用旧整板覆盖新帖或让序号回退。
 - **零运行时依赖**：直接注册 DSH 支持的普通 `ToolDefinition` 对象，不 `import` 任何 `@deepseek-ai/*` 或第三方包；这样无需 tsdown/tsc 构建，也不受插件目录模块解析影响。
 - **等待由内存事件驱动**：`swarm_wait` 监听插件内的板更新通知；每次写帖后立刻落盘再唤醒，回调同时清理定时器和 abort 监听。
-- **Client UI 走原生槽位**：`client.js` 只 `require('react')`，以 `window.__ModuleLoader__.load({id:'@local/dsh-swarm',…})` 注册；通过 `ctx.sidebarRightTabs.register` 新增标签类型，通过 `ctx.slots.inject` 注册右侧栏正文、会话标题按钮与 Locale。没有 iframe、没有改 DOM 家具、没有加载 DSH 内部 UI 包。像素蜂是纯矢量路径：程序化逐像素着色后按颜色合并成少量 `<path>`，按 `hue+state+frame` 缓存；不依赖 Canvas 截图、外部图片或 Antigravity 资源。
+- **Client UI 走原生槽位**：`client.js` 只 `require('react')`，以 `window.__ModuleLoader__.load({id:'dsh-plugin-swarm',…})` 注册；通过 `ctx.sidebarRightTabs.register` 新增标签类型，通过 `ctx.slots.inject` 注册右侧栏正文、会话标题按钮与 Locale。没有 iframe、没有改 DOM 家具、没有加载 DSH 内部 UI 包。像素蜂是纯矢量路径：程序化逐像素着色后按颜色合并成少量 `<path>`，按 `hue+state+frame` 缓存；不依赖 Canvas 截图、外部图片或 Antigravity 资源。
 - **子会话对话复用原生资源**：Host 在成员创建时记录 `subagentMode`（`spawn.continuable === true → continuable`，否则 `unknown`），只读快照暴露 `subagent_mode`；Client 生成 `dsh-resource://subagentchat/...` 交给 `ctx.sidebarRight.openResource`。DSH 内置资源拥有者负责 `sessions.retain`、实时投影与完整 Conversation；本插件不读取/复制子会话聊天记录，也不写 Session 日志。
 - **Host 只读快照桥**：`src/ui-bridge.js` 用 `BoardStore.peek`（只读、不加锁创建空板）与实时 `agents.get(id).status` 组装快照，`webServer.register` 暴露 owner-only GET；快照裁剪、ETag 与错误边界在 Host 完成，Client 不接触文件系统。
 
@@ -233,26 +239,54 @@ worker 看不到主会话，只收到**独立 brief + 内置的 worker 协议**�
 
 ## 安装、重载与卸载
 
-当前机已安装并生效（`application: applied`），无需重跑。重新安装/在另一台机器：
+### 环境要求
 
-1. 确认 DSH Desktop 版本匹配 `engines.dsh: ^0.4.0-alpha.1`。
-2. 在 DSH 插件页添加本地目录 `D:\Deepseek workspace\dsh-swarm`；或调用 `plugin_manager install_bundle`，`target` 传该绝对路径。
-3. 返回里确认 `application: "applied"`、`warnings: []`，新开/当前会话能看到 `swarm` 技能与四个工具。
+- 能加载第三方 bundle 的 DSH（已在 Desktop `0.4.0-alpha.1` 验证），版本满足
+  `engines.dsh: ^0.4.0-alpha.1`。
+- 开发与测试需要 Node.js `>=22.19.0`；仅安装插件由 DSH 自带运行时执行。
+- `dsh-plugin-swarm` 尚未发布到 npm；目前通过 GitHub 源码安装。上游 npm 上的
+  `dsh-swarm` 是其他作者的包，并非本插件。
 
-工作区是链接安装，改源码后先跑 `node --test`，再在插件页重新启用本插件（entry id：`include:dsh-swarm`）触发重新装配；如果页面仍显示旧行为再重启 DSH。
+### 从 GitHub 安装
 
-卸载：在插件页移除 **DSH Swarm**，或 `plugin_manager remove_bundle target "@local/dsh-swarm"`。若不再需要历史板，可在确认路径后手动删除 `$DSH_HOME\storages\dsh-swarm`；这是插件数据，不属于工作区文件。
+1. 克隆仓库：
+
+   ```sh
+   git clone https://github.com/wuyifan-code/DSH-swarm.git
+   ```
+
+2. 在 DSH 的 **Plugins / 插件** 页面选择添加本地插件，指向克隆后的
+   `DSH-swarm` 目录；或让 Agent 调用 `plugin_manager install_bundle`，把
+   `target` 设为克隆目录的绝对路径（例如 Linux/macOS 的
+   `/path/to/DSH-swarm`，Windows 的 `C:\path\to\DSH-swarm`）。
+3. 确认返回 `application: "applied"`、`warnings: []`；插件页中 **DSH Swarm**
+   的 entry id 为 `include:dsh-swarm`，包名 `dsh-plugin-swarm`。
+4. 新开或刷新当前会话后，应能看到 `swarm` 技能与四个工具；在会话标题栏点击
+   像素蜂按钮或从右侧栏 **+** 为当前会话打开 **Swarm 蜂群看板**。
+
+本机开发时，插件管理器会以链接方式装入克隆目录。更新代码后可运行
+`git pull --ff-only && npm test`，再在插件页关闭并重新启用 **DSH Swarm**
+（entry id：`include:dsh-swarm`）触发重新装配；若宿主仍缓存旧模块，请重启 DSH。
+
+### 卸载
+
+在插件页移除 **DSH Swarm**，或调用 `plugin_manager remove_bundle`，`target`
+传 `"dsh-plugin-swarm"`。若不再需要历史板，可在确认路径后手动删除
+`$DSH_HOME/storages/dsh-swarm`（Windows 通常为
+`C:\Users\<用户>\.dsh\storages\dsh-swarm`）；这是插件运行数据，不属于仓库文件。
 
 ## 开发与测试
 
-```powershell
-cd 'D:\Deepseek workspace\dsh-swarm'
+```sh
+git clone https://github.com/wuyifan-code/DSH-swarm.git
+cd DSH-swarm
 node --check index.js
 node --check client.js
-node --test
+npm test
 ```
 
-测试不调用真实模型：
+测试不调用真实模型，也不需要安装任何依赖；上面的命令同样适用于 Windows、Linux
+和 macOS。CI 在 Node 22/24 的 Ubuntu 与 Windows 上运行同一套测试。
 
 - `test/protocol.test.js`：名字/标题/brief 校验、mention 解析、板渲染。
 - `test/store.test.js`：JSON 持久化、旧实例/新实例交错写入不丢数据、锁清理、陈旧锁与死进程所有者锁的恢复、序号递增与历史裁剪、根会话隔离。
@@ -262,6 +296,20 @@ node --test
 - `test/client.test.js`：在 Node `vm` 中加载客户端模块，核对包 id/仅依赖 React、中英文字典键与占位符一致、Locale/Slot/右侧栏 tab/顶栏按钮注册、**工蜂档案注入 openConversation 并用 `dsh-resource://subagentchat/...` + `{kind:'subagentchat'}` 调用 openResource、非法参数不打开、mode 规范化**、筛选/搜索/角色/状态/mention/时间、名字色相稳定性与去碰撞、三种典型色相的 6 种姿态 sprite 生成、蜂后金冠、振翅两帧与落地帧差异、最多 8 只的筛选/环形占位/蜂后状态联动、主题 token 白名单。当前总计 **35 项自动化测试**。
 
 真实 DSH 验证另见验收记录；自动化测试通过不代表真实界面呈现已逐项检查。
+
+## 开源、许可与致谢
+
+- **许可证**：[MIT](LICENSE)，Copyright (c) 2026 wuyifan-code。
+- **源代码**：[github.com/wuyifan-code/DSH-swarm](https://github.com/wuyifan-code/DSH-swarm)。
+- **版本与发布**：见 [CHANGELOG.md](CHANGELOG.md) 与
+  [Releases](https://github.com/wuyifan-code/DSH-swarm/releases)。
+- **npm 发布状态**：公开包名已确定为 `dsh-plugin-swarm`，但尚未发布到 npm；
+  维护者登录 npm 后按 [CONTRIBUTING.md](CONTRIBUTING.md) 的发布流程操作。在真正发布前，请使用上面的源码安装方式。
+- **贡献**：提交前阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。Issue 与 PR 在
+  [GitHub Issues](https://github.com/wuyifan-code/DSH-swarm/issues) 跟踪。
+- **致谢**：[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)
+  提供原生子 Agent 运行时、工具/技能/UI 扩展点与子会话渲染；协作模型受
+  Antigravity Swarm 的协调者/worker/共享板模式启发。本项目是独立社区项目，与 DeepSeek 官方及 Antigravity 无隶属关系，也不包含其代码或美术资源。
 
 ## 与 Antigravity Swarm 的差异（v0.4）
 

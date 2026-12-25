@@ -1,4 +1,4 @@
 - insert:
     - id: dsh-swarm
-      name: '@local/dsh-swarm'
+      name: 'dsh-plugin-swarm'
       config: {}

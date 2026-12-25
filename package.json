@@ -1,9 +1,31 @@
 {
-  "name": "@local/dsh-swarm",
+  "name": "dsh-plugin-swarm",
   "version": "0.4.0",
-  "private": true,
-  "description": "Run parallel DSH subagents that collaborate through a shared swarm message board, with a live in-app board.",
+  "description": "Open-source DeepSeek Harness plugin for coordinator-led subagent swarms: a shared message board, parallel workers, and a live pixel-hive UI with real subagent conversations.",
+  "license": "MIT",
+  "author": "wuyifan-code (https://github.com/wuyifan-code)",
+  "homepage": "https://github.com/wuyifan-code/DSH-swarm#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wuyifan-code/DSH-swarm.git"
+  },
+  "bugs": {
+    "url": "https://github.com/wuyifan-code/DSH-swarm/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "cordis",
+    "plugin",
+    "swarm",
+    "multi-agent",
+    "subagent",
+    "pixel-art",
+    "ai-agents"
+  ],
   "type": "module",
+  "main": "./index.js",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -18,12 +40,16 @@
     "locale",
     "icon.svg",
     "docs",
-    "README.md"
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md"
   ],
   "scripts": {
     "test": "node --test"
   },
   "engines": {
+    "node": ">=22.19.0",
     "dsh": "^0.4.0-alpha.1"
   },
   "dsh": {

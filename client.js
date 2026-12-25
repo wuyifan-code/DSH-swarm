@@ -1,12 +1,12 @@
 window.__ModuleLoader__.load({
-  id: '@local/dsh-swarm',
+  id: 'dsh-plugin-swarm',
   factory(require) {
     const React = require('react')
     const h = React.createElement
     const { useCallback, useEffect, useMemo, useRef, useState } = React
 
     const NAMESPACE = 'dshSwarm'
-    const TAB_ID = '@local/dsh-swarm/board'
+    const TAB_ID = 'dsh-plugin-swarm/board'
     const TAB_KIND = 'swarm-board'
     const SNAPSHOT_PATH = '/dsh-swarm/api/snapshot'
     const POLL_MS = 1200

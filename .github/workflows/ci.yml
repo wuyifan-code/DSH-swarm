@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Node ${{ matrix.node }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+        node:
+          - '22.x'
+          - '24.x'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Syntax checks
+        run: |
+          node --check index.js
+          node --check client.js
+          node --check src/tools.js
+          node --check src/ui-bridge.js
+
+      - name: Test
+        run: npm test
+
+      - name: Verify publishable package contents
+        if: matrix.os == 'ubuntu-latest' && matrix.node == '24.x'
+        run: npm pack --dry-run

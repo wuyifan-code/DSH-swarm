@@ -13,7 +13,7 @@ function loadClient() {
   const sandbox = { window: { __ModuleLoader__: { load(definition) { definitions.push(definition) } } } }
   vm.runInNewContext(source, sandbox, { filename: 'client.js' })
   assert.equal(definitions.length, 1)
-  assert.equal(definitions[0].id, '@local/dsh-swarm')
+  assert.equal(definitions[0].id, 'dsh-plugin-swarm')
   const ReactStub = {
     createElement() {},
     Fragment: Symbol('Fragment'),

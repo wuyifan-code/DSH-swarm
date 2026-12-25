@@ -4,6 +4,11 @@
 状态：v0.1 Host 能力已验证；v0.2 增加原生 UI 看板（第 10 节）；v0.3 根据用户反馈将 UI 重构为蜂群本体（第 11 节）；v0.4 点击蜜蜂查看真实子智能体对话（第 12 节）
 来源：Antigravity 内置技能 `native_swarm`（声明名 `swarm`）及其协调者协议
 
+> 开源整理（2026-12-25）：公开包名与模块名统一为 `dsh-plugin-swarm`，右侧栏
+> 槽位 key 为 `dsh-plugin-swarm/board`，仓库根为插件包根。本文按当前标识书写；
+> 0.1.0–0.3.0 实机日志中的 `@local/dsh-swarm` 是历史标识，原始验收记录与说明见
+> [VERIFICATION.md](../VERIFICATION.md)。
+
 ## 1. 目标与边界
 
 把 Antigravity Swarm 的核心循环做成 DSH 原生插件：根协调者在一个会话里把任务分给多个独立会话的 worker，所有成员通过共享消息板发帖/收帖，协调者按名字唤醒、等待、验证并收敛。
@@ -159,8 +164,8 @@ MVP 外：narrator、monitor、channels、worker 自建 helper、独立作者工
 
 `sidebar.right.pane.tab` 是 `session` scope 的 keyed slot，天然随当前会话切换，可停靠、分栏、浮动、全屏，宽度可调且由 DSH 管理持久化。若放在 `conversation.composer.dock` 等小区域无法承载 worker 名册和长消息；若另起主面板会抢占对话；若在 Host 返回 HTML iframe 会丢失主题 token、locale 与明暗切换，全部被官方实践排除。因此：
 
-- `ctx.sidebarRightTabs.register({id:'@local/dsh-swarm/board', kind:'swarm-board', title, guide:[…]})` 注册页面类型与指南入口；
-- `ctx.slots.inject('sidebar.right.pane.tab', …register({key:'@local/dsh-swarm/board', locale:'dshSwarm'}, SwarmBoard))` 注册正文；
+- `ctx.sidebarRightTabs.register({id:'dsh-plugin-swarm/board', kind:'swarm-board', title, guide:[…]})` 注册页面类型与指南入口；
+- `ctx.slots.inject('sidebar.right.pane.tab', …register({key:'dsh-plugin-swarm/board', locale:'dshSwarm'}, SwarmBoard))` 注册正文；
 - `conversation.session.header.actions` 注册 `Swarm` 小按钮，`inject(sessionId)` 返回 `openBoard`，调用 `ctx.sidebarRight.openTabIn(sessionId,'swarm-board')`，将面板定位到当前会话。
 - `client.js` 只用宿主 `require('react')`，不加载任何 DSH 内部 UI 包；所有控件、图标自写，颜色只用 `Theme` 观察到的 `--dsw-alias-*` token。`dsh.client` 声明 `platform:'web', immediately:true`，inject 两个提供槽位的官方 Client 包以排序激活。
 
@@ -193,7 +198,7 @@ MVP 外：narrator、monitor、channels、worker 自建 helper、独立作者工
 
 自动化新增 `test/ui-bridge.test.js`（5 项）与 `test/client.test.js`（5 项），总数 35。ui-bridge 测试覆盖只读不创板、5 种状态映射、容量、根解析、截断/隐藏计数、owner/GET/参数/ETag 304+变更、路由注册清理；client 测试在 `node:vm` 载入真实 client.js，核对 id/React 单一依赖、字典键/占位符、Locale/slots/tab/header 注册、纯函数（包括 workers 过滤与蜂群几何）、主题 token 白名单。它们不进行真实 DOM 渲染，因此实际页面另做真机验证。
 
-真机 DSH 0.4.0-alpha.1 + `application: applied`：`cordis_inspect Slots.listSubTree` 在 `sidebar.right.pane.tab` 显示 `@local/dsh-swarm/board` active，在 `conversation.session.header.actions` 显示 `dsh-swarm-board` active；真实 Windows 窗口中看板自动出现（右侧栏 752px 宽），截图确认标题/实时状态/容量/名册/消息版式正常。通过 Host 工具改标题与启动真实 `ui-check` worker 后，无需刷新页面：约 1.2s 内标题变“DSH Swarm 看板验收”，容量 0/8→1/8，计数 0 执行中→1 执行中，蜂群中 `@ui-check` 变为琥珀色振翅、名册卡片显示“执行中”；worker 12 秒后发 `[done]`，界面自动变为蜂群灰蜂、计数 1 已停止、消息总数 21/21→22/22。随后第二轮回暖 15 秒再做像素蜂群联动验收，同样实时更新到 24/24；页内同时显示真实登录用户和 owner-only 快照成功（证明 fetch 同源认证有效），未认证 HTTP 探测得到 401。截图存于 `docs/preview.png`、`docs/ui-board.png`。
+真机 DSH 0.4.0-alpha.1 + `application: applied`：`cordis_inspect Slots.listSubTree` 在 `sidebar.right.pane.tab` 显示 `dsh-plugin-swarm/board` active，在 `conversation.session.header.actions` 显示 `dsh-swarm-board` active；真实 Windows 窗口中看板自动出现（右侧栏 752px 宽），截图确认标题/实时状态/容量/名册/消息版式正常。通过 Host 工具改标题与启动真实 `ui-check` worker 后，无需刷新页面：约 1.2s 内标题变“DSH Swarm 看板验收”，容量 0/8→1/8，计数 0 执行中→1 执行中，蜂群中 `@ui-check` 变为琥珀色振翅、名册卡片显示“执行中”；worker 12 秒后发 `[done]`，界面自动变为蜂群灰蜂、计数 1 已停止、消息总数 21/21→22/22。随后第二轮回暖 15 秒再做像素蜂群联动验收，同样实时更新到 24/24；页内同时显示真实登录用户和 owner-only 快照成功（证明 fetch 同源认证有效），未认证 HTTP 探测得到 401。截图存于 `docs/preview.png`、`docs/ui-board.png`。
 
 未做/限制：只在当前浅色主题与 752px 停靠宽度上做了截图肉眼验收，未逐项截图深色主题、极窄/浮动/移动布局；这些部分依赖已校验的 token 与 CSS 响应式规则。没有用真实鼠标验证筛选/搜索/跟随按钮点击（纯逻辑与注册已单测），视觉 UI 刷新与顶栏入口显示已有真机证据。看板只读。
 

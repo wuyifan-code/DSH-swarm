@@ -1,0 +1,14 @@
+# Dependencies and local tooling
+node_modules/
+coverage/
+*.tgz
+
+# Local logs and temporary files
+*.log
+.tmp/
+.DS_Store
+Thumbs.db
+
+# DSH runtime data (boards live under $DSH_HOME/storages/dsh-swarm)
+.dsh/
+.dsh-meow/

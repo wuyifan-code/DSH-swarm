@@ -2,17 +2,24 @@
 
 日期：2026-12-24 至 2026-12-25（Asia/Singapore）
 运行实例：DSH Desktop `0.4.0-alpha.1`，profile `desktop`
-根会话：`session-1e3a61ac-a159-45b7-b762-017eb4549dff`
-状态文件：`C:\Users\weixi\.dsh\storages\dsh-swarm\3c7fbc6d65df214c4f5ff9d8d036c565.json`
+根会话：`session-<redacted>`
+状态文件：`%USERPROFILE%\.dsh\storages\dsh-swarm\<session-hash>.json`
+
+> **开源整理说明（2026-12-25）**：以下第 1–9 节保留开发与实机验收当时的历史日志；
+> 0.1.0–0.3.0 时的包名/模块名 `@local/dsh-swarm` 与 0.3.0 时的 `dsh-swarm/board`
+> 槽位 key 是历史标识，不是当前安装名。0.4.0 开源发布后包名与模块名统一为
+> `dsh-plugin-swarm`，槽位 key 为 `dsh-plugin-swarm/board`；仓库根即插件包根，
+> 不是原工作区的外层目录。公开版本已将本机用户目录、工作区绝对路径与会话/状态
+> 文件名脱敏为占位符，不改变功能行为与日志中的 worker 验收结果。
 
 ## 1. 安装与装配
 
-`plugin_manager install_bundle`，target `D:\Deepseek workspace\dsh-swarm`：
+`plugin_manager install_bundle`，target `<workspace>\dsh-swarm`：
 
 - `stage: enable`、`enabled: true`、`changed: true`
 - **`application: applied`**
 - `bundle: @local/dsh-swarm`、`version: 0.1.0`、`warnings: []`
-- pnpm 输出：`+ @local/dsh-swarm 0.1.0 <- D:\Deepseek workspace\dsh-swarm`，退出码 0
+- pnpm 输出：`+ @local/dsh-swarm 0.1.0 <- <workspace>\dsh-swarm`，退出码 0
 
 安装后当前会话立即出现：
 
@@ -89,7 +96,7 @@ beta 被由 alpha 的帖 #9 唤醒，发 #10：
 最终 `status`：
 
 ```
-Swarm "DSH Swarm live smoke test" — root session-1e3a61ac-...; board head #12.
+Swarm "DSH Swarm live smoke test" — root session-<redacted>; board head #12.
 Workers running: 0/8.
 - @alpha (...) — killed last=completed
 - @beta (...) — killed last=completed
@@ -97,7 +104,7 @@ Workers running: 0/8.
 
 `read_board since=9` 返回 #10 beta ack、#11 system alpha killed、#12 system beta killed。
 
-磁盘核对 `3c7fbc6d65df214c4f5ff9d8d036c565.json`：
+磁盘核对 `<session-hash>.json`：
 
 - title = `DSH Swarm live smoke test`，nextSeq-1 = 12，posts = 12，members = 2
 - alpha/beta `killedAt` 均存在，`lastResult.stopReason = completed`
@@ -234,3 +241,24 @@ Workers running: 0/8.
 - 本次只在当前已登录 owner、默认 `spawn` continuable provider、浅色主题、右栏约515–612px 条件下验证；未实际发送 native Chat 输入框追加消息（仅确认输入框存在/可用与 DSH 原生 continuable 机制），未验证 killed 归档按钮禁用交互的鼠标点击（单测/代码路径）。
 - 依赖内置 `dsh-client-ui-subagent`；若宿主 composition 禁用它，打开失败被 catch，仍可选择工蜂查看档案。
 - DSH 原生对话和 swarm 日志是不同通道：native 输入框追加消息可能驱动工蜂继续工作，但看板日志只显示工蜂/协调者主动 `post_message` 的帖子。
+
+## 10. 开源封装与本机迁移（v0.4.0，2026-12-25）
+
+- 包名从 `@local/dsh-swarm` 改为公开包名 `dsh-plugin-swarm`；去掉 `private`，补上 MIT
+  `license`、`author`、`repository`、`homepage`、`bugs`、`keywords`、`engines.node`。
+  Client 的 `__ModuleLoader__` id 与右侧栏槽位 key 同步改为 `dsh-plugin-swarm` /
+  `dsh-plugin-swarm/board`，Host 技能 provider 改为 `dsh-plugin-swarm`，`cordis.patch.yml`
+  的模块名同步，entry id 仍为 `include:dsh-swarm`。
+- 新增 `LICENSE`、`.gitignore`、`CHANGELOG.md`、`CONTRIBUTING.md` 与
+  `.github/workflows/ci.yml`；CI 在 Ubuntu/Windows × Node 22/24 上执行语法检查、`npm test`
+  与 `npm pack --dry-run`。
+- 自动化：`node --test` → **35/35 通过**；`npm pack --dry-run` → 21 个文件，包名
+  `dsh-plugin-swarm@0.4.0`，大小约 1.01 MB（解包约 1.18 MB）。
+- 本机迁移：先用 `plugin_manager remove_bundle` 移除旧 `@local/dsh-swarm`（`application: applied`），
+  再用 `install_bundle` 以本地路径安装新包 → `bundle: dsh-plugin-swarm`、
+  `version: 0.4.0`、`application: applied`、`warnings: []`。DSH 插件列表确认
+  `include:dsh-swarm` 的 `moduleName: dsh-plugin-swarm`、`enabled: true`、
+  `fiberPhase: active`；profile 依赖只保留 `dsh-plugin-swarm: link:...`，旧链接 junction
+  已移除且源目录保持不变。新会话可用工具目录中重新出现 `swarm` 技能。
+- GitHub 公开仓库、标签和 Release 在提交后创建；npm 账号尚未登录，因此本版本只完成
+  npm-ready 元数据与 tarball 预检，**未执行 npm publish**。

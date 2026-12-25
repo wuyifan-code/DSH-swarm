@@ -1,6 +1,7 @@
 /**
- * DSH Swarm — a host-only DSH plugin porting the core Antigravity Swarm loop
- * onto DSH's native subagent runtime.
+ * DSH Swarm — an open-source DSH plugin bringing the Antigravity Swarm
+ * coordination model (coordinator, independent workers, shared board) onto
+ * DSH's native subagent runtime.
  */
 
 import os from 'node:os'
@@ -68,7 +69,7 @@ export function apply(ctx, config = {}) {
       description: SWARM_SKILL_DESCRIPTION,
       whenToUse: SWARM_SKILL_WHEN_TO_USE,
       source: 'bundled',
-      provider: '@local/dsh-swarm',
+      provider: 'dsh-plugin-swarm',
       content: SWARM_SKILL_CONTENT,
       invocation: { modelInvocable: true, userInvocable: true },
     }))
