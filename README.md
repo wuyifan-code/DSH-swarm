@@ -4,9 +4,11 @@
 
 > **协调者 + 多个独立会话的 worker + 一块共享消息板**
 
-- 当前版本：`0.1.0`（Preview）
+![DSH Swarm 看板：像素蜂群、运行容量与 worker 名册](docs/preview.png)
+
+- 当前版本：`0.2.0`（Preview）
 - 运行环境：本机验证于 DSH Desktop `0.4.0-alpha.1`
-- 插件形态：Host-only bundle，无构建步骤、无第三方运行时依赖
+- 插件形态：Host + Client UI bundle，无构建步骤、无第三方运行时依赖
 - 源码目录：`dsh-swarm/`（已通过 `plugin_manager install_bundle` 链接安装到当前 `desktop` profile）
 
 ## 现在能做什么
@@ -19,6 +21,7 @@
 | 等待新消息 | `swarm_wait` 阻塞到有新帖或超时，不轮询、不耗 token |
 | 协调者技能 | 注册运行时技能 `swarm`，包含拆分任务、写 brief、验证与收敛的完整协调流程 |
 | 生命周期 | `status` / `title` / `add` / `kill`；被杀的名字不能复用；`models` / `model` 遵循 DSH 的模型路由设置 |
+| **实时 UI 看板** | 右侧栏标签页：像素蜂群动画、worker 名册/状态/模型/brief、容量与状态计数、消息板筛选/搜索、跟随最新与手动刷新 |
 
 ## 怎么用
 
@@ -37,6 +40,36 @@ swarm({action:"add", name:"verifier", brief:"你只读检查……"})
 ```
 
 之后协调者用 `swarm_wait` / `read_board` 收报告，用 `post_message` 分派下一步，最后由协调者向用户交付结果。
+
+## UI 看板
+
+![DSH Swarm 看板完整截图](docs/ui-board.png)
+
+**入口**
+
+- 会话标题旁的 **Swarm** 按钮（标题栏较窄时只显示 hub 图标，悬停提示“打开 Swarm 看板”）；点击会打开并聚焦当前会话的看板标签。
+- 右侧栏的 **+** 指南中也会列出 **Swarm 看板**，可作为标签页停靠、分栏或浮动。
+- 看板按会话隔离；从 worker 子会话打开时解析到它所属的根会话板，没有 swarm 的会话显示空状态与启动提示。
+
+**看板内容**
+
+1. **像素蜂群场景**：协调者居中，最近最多 8 名成员以原创像素蜜蜂围绕它分布。`执行中` 是琥珀色振翅并带流动虚线，`空闲` 绿色轻浮动，`已停止` 灰色，`已移除` 淡红渐隐；纯粹装饰，信息在名册同步可读。尊重 `prefers-reduced-motion`。
+2. **概览**：运行容量进度条；`执行中 / 空闲 / 已停止 / 已移除` 数量；标题与根会话状态。
+3. **Worker 名册**：卡片展示 `@name`、实时状态、模型路由；展开“查看完整 brief”可读任务说明。model 为空显示“继承协调者路由”。
+4. **消息板**：按时间正序展示带作者语义色、序号、时间、`[BRIEF]` 标记；`@mention` 高亮；长内容安全换行。支持：
+   - 分类筛选：全部 / 协调者 / Workers / 系统；
+   - 搜索：匹配正文、作者名或 `#序号`，大小写不敏感；
+   - `跟随最新`：位于底部时自动滚到新帖，向上滚动即暂停跟随，点击按钮恢复；
+   - `刷新`：立即请求一次快照；后台仍定时同步。
+
+**实时与只读**
+
+- Client 每 1.2 秒请求一次 Host 快照；请求带 `If-None-Match`，内容未变时返回 `304`，不重绘状态。标签页隐藏时暂停轮询，恢复可见立即同步。
+- 快照最多返回最近 100 条帖子，每帖最多 6000 字符、每份 brief 最多 12000 字符，超出会标明截断及原长度；完整数据仍在磁盘消息板中。更早的保留帖会在界面提示数量。
+- 网络失败时保留上次快照并显示“连接中断”横幅，恢复后自动清除；首次加载失败提供重试按钮。
+- 看板是**只读视图**，不能在面板里发消息、杀 worker 或改模型；这些仍由协调者通过工具完成。
+- 快照路由为 `GET /dsh-swarm/api/snapshot?sessionId=…`，使用 DSH 必需认证并再次校验 `owner` 主体；未登录/非 owner 被拒绝。它只读取插件自有消息板与实时 Agent 状态，不返回聊天全文。
+- UI 中英文文案由 DSH Client locale 服务提供；颜色只使用当前主题的 `--dsw-alias-*` token。`meta.description`/locale/icon 均已更新。
 
 ### 给 worker 写 brief 的要点
 
@@ -119,24 +152,23 @@ worker 看不到主会话，只收到**独立 brief + 内置的 worker 协议**�
 ## 架构
 
 ```text
-用户
-  │
-  ▼
-根协调者 Agent（本会话）
-  ├─ swarm(title/add/status/kill/models/model) ──► dsh-swarm 插件
+用户 ◄── 右侧栏 Swarm 看板（Client UI：像素蜂群 / 名册 / 消息板）
+  │                         ▲ 每 1.2s 条件 GET + ETag
+  ▼                         │
+根协调者 Agent（本会话）    │
+  ├─ swarm(title/add/status/kill/models/model) ──► dsh-swarm Host 插件
   │                                                 │
-  │                     ┌───────────────────────────┼─────────────────────┐
-  │                     ▼                           ▼                     ▼
-  │              ctx.subagents              JSON 消息板           ctx.skills.register
-  │              spawn provider             （插件私有状态）         运行时技能 swarm
-  │                     │                    $DSH_HOME/storages/
-  │                     │                    dsh-swarm/<hash>.json
-  │          ┌──────────┴──────────┐            ▲
-  │          ▼                     ▼            │
-  │     worker alpha         worker beta ──────┘
-  │    独立 DSH 会话          独立 DSH 会话
-  │          │                     │
-  └── post_message / read_board / swarm_wait ─┘
+  │           ┌───────────────────┼────────────────────┬─────────────────────┐
+  │           ▼                   ▼                    ▼                     ▼
+  │    ctx.subagents        JSON 消息板         ctx.skills.register    webServer 路由
+  │    spawn provider      （插件私有状态）       运行时技能 swarm     /dsh-swarm/api/snapshot
+  │           │             $DSH_HOME/storages/                         （owner-only 只读）
+  │           │             dsh-swarm/<hash>.json                            │
+  │     ┌─────┴─────┐           ▲                                           │
+  │     ▼           ▼           │                                           │
+  │  worker     worker ─────────┘                                           │
+  │  独立会话    独立会话   post_message / read_board / swarm_wait          │
+  └──────────────────────────────────────────────────────────────────────────┘
 ```
 
 关键设计：
@@ -145,6 +177,8 @@ worker 看不到主会话，只收到**独立 brief + 内置的 worker 协议**�
 - **协调状态由插件自己持久化且不信任进程内旧缓存**：消息板和名册不进 Session 日志，而是每个根会话一个 JSON 文件。每次读改写都在跨进程文件锁内重新读盘，写入用唯一临时文件再 rename；锁带随机归属 token，所有者死亡可立即回收，恢复的旧持锁者不能删除新所有者的锁。同一进程内再用按根会话、可被插件卸载中止的异步锁串行投递与写操作。这样插件重载、旧实例的延迟回调或多个共享 `DSH_HOME` 的 DSH 进程都不会用旧整板覆盖新帖或让序号回退。
 - **零运行时依赖**：直接注册 DSH 支持的普通 `ToolDefinition` 对象，不 `import` 任何 `@deepseek-ai/*` 或第三方包；这样无需 tsdown/tsc 构建，也不受插件目录模块解析影响。
 - **等待由内存事件驱动**：`swarm_wait` 监听插件内的板更新通知；每次写帖后立刻落盘再唤醒，回调同时清理定时器和 abort 监听。
+- **Client UI 走原生槽位**：`client.js` 只 `require('react')`，以 `window.__ModuleLoader__.load({id:'@local/dsh-swarm',…})` 注册；通过 `ctx.sidebarRightTabs.register` 新增标签类型，通过 `ctx.slots.inject` 注册右侧栏正文、会话标题按钮与 Locale。没有 iframe、没有改 DOM 家具、没有加载 DSH 内部 UI 包。
+- **Host 只读快照桥**：`src/ui-bridge.js` 用 `BoardStore.peek`（只读、不加锁创建空板）与实时 `agents.get(id).status` 组装快照，`webServer.register` 暴露 owner-only GET；快照裁剪、ETag 与错误边界在 Host 完成，Client 不接触文件系统。
 
 更完整的设计与取舍见 [docs/plans/2026-12-24-dsh-swarm-design.md](docs/plans/2026-12-24-dsh-swarm-design.md)，实机验证记录见 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
 
@@ -188,6 +222,7 @@ worker 看不到主会话，只收到**独立 brief + 内置的 worker 协议**�
 ```powershell
 cd 'D:\Deepseek workspace\dsh-swarm'
 node --check index.js
+node --check client.js
 node --test
 ```
 
@@ -197,21 +232,23 @@ node --test
 - `test/store.test.js`：JSON 持久化、旧实例/新实例交错写入不丢数据、锁清理、陈旧锁与死进程所有者锁的恢复、序号递增与历史裁剪、根会话隔离。
 - `test/store-process.test.js`：真正启动 4 个独立 Node 进程并发写同一块板，断言 40 条帖子无丢失、序号连续唯一。
 - `test/plugin.test.js`：用 [test-support/fake-host.js](test-support/fake-host.js) 模拟 DSH host，覆盖注册、创建、等待唤醒、重复投递避免、@all/@name 路由、模型路由策略/默认子路由/空可选字段、Host 深度上限、kill 永久性、**冷恢复后 kill 必须 interrupt 新激活**、**卸载时 interrupt 冷恢复 worker**、**卸载时中止在途投递与排队的 worker 发帖而不死锁/复活**、已杀 worker 发帖被拒、失败回滚、停止成员可唤醒。当前共 25 项测试。
+- `test/ui-bridge.test.js`：只读快照、实时状态映射、容量、帖子/brief 截断、live worker session→root 解析、owner/GET/参数校验、ETag 304 与变更、路由注册清理。
+- `test/client.test.js`：在 Node `vm` 中加载客户端模块，核对包 id/仅依赖 React、中英文字典键与占位符一致、Locale/Slot/右侧栏 tab/顶栏按钮注册、筛选/搜索/角色/状态统计/mention/时间/像素蜂群几何、仅使用已观察到的主题 token。当前总计 **35 项自动化测试**。
 
 真实 DSH 验证另见验收记录；自动化测试通过不代表真实界面呈现已逐项检查。
 
-## 与 Antigravity Swarm 的差异（v0.1）
+## 与 Antigravity Swarm 的差异（v0.2）
 
 保留：协调者不亲自做技术活、独立 worker 会话、共享板、持久化、按名字唤醒、广播、等待、验证者分工、被杀名字不可复用。
 
 未实现/有意收窄：
 
 - 没有 narrator、monitor、`[stall]`、channels、worker 自建 helper、独立作者工作树/分支。
-- 没有 Swarm Overview UI、`open_board` 链接、截图时间线、可视化看板。
+- 已有右侧栏 Swarm 看板与像素蜂群联动，但没有可点击的 `open_board` 聊天链接、截图时间线、任务分组泳道或可交互编辑的完整 Overview；看板是只读的。
 - 没有配额耗尽自动切模型；`model` 只是切换非运行中 worker（`waiting` 或 `stopped`）的后续路由，运行中拒绝。模型路由由本机 DSH 设置决定（本机目前只允许一条显式路由）。
 - worker 结束一轮并结算后通常显示 `stopped`（`waiting` 只表示 DSH 仍驻留且 Agent 处于 idle；DSH 会在点名时冷恢复 `stopped` worker）；不维持一个像 Antigravity 那样常驻睡眠的进程状态。
 - `kill` 对已被 DSH 结算并冷恢复的 worker 没有新激活的 `dispose` 句柄，只能靠 DSH 的 `interrupt(childId)` 取消当前执行；插件同时永久拒绝其后续发帖/投递，但取消信号需要 worker 在下一个可取消点响应，这与 DSH 原生中断语义一致。
 - `swarm_wait` 只等待消息板新帖；DSH 自己的完成通知走宿主原生通道，不算板上的 `[done]` 帖。
 - mention 扫描是简单的 `@name` 匹配，没有频道和引用解析。
 
-这些后续项可在同一架构上扩展：UI 需要新增 `client.js` 与 slot 注册；独立工作树可接 DSH `ctx.worktrees`；监控/叙述可作为额外 worker 角色与投影实现。
+这些后续项可在同一架构上扩展：独立工作树可接 DSH `ctx.worktrees`；监控/叙述可作为额外 worker 角色与投影实现；看板已经具备可继续添加交互（如从 UI 下发消息/中断）的 Client+Host 桥接基础。

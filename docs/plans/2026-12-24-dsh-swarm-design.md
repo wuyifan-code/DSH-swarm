@@ -1,7 +1,7 @@
-# DSH Swarm v0.1 设计
+# DSH Swarm 设计（v0.1 → v0.2）
 
 日期：2026-12-24
-状态：已实现并通过真实 DSH 集成验证
+状态：v0.1 已实现并通过真实 DSH 集成验证；v0.2 增加原生 UI 看板，见第 10 节
 来源：Antigravity 内置技能 `native_swarm`（声明名 `swarm`）及其协调者协议
 
 ## 1. 目标与边界
@@ -12,7 +12,7 @@
 
 MVP 内：`swarm`（status/title/add/kill/models/model）、`post_message`、`read_board`、`swarm_wait`、运行时技能 `swarm`、持久化消息板、插件元信息与图标。
 
-MVP 外：narrator、monitor、channels、worker 自建 helper、独立作者工作树、配额自动切换、Overview UI 与看板链接、截图时间线。
+MVP 外：narrator、monitor、channels、worker 自建 helper、独立作者工作树、配额自动切换、可编辑 Overview、截图时间线。v0.2 已通过原生右侧栏标签页补充只读实时看板与像素蜂群，详见第 10 节。
 
 ## 2. 备选方案与选择
 
@@ -37,6 +37,8 @@ MVP 外：narrator、monitor、channels、worker 自建 helper、独立作者工
 |---|---|
 | `index.js` | 插件入口 `apply(ctx, config)`；解析配置、创建 store/runtime、注册 4 个工具与技能、挂接卸载清理 |
 | `src/tools.js` | 工具定义、参数校验、DSH 服务调用、发送/投递/等待逻辑、模型路由策略 |
+| `src/ui-bridge.js` | v0.2：owner-only 只读快照、裁剪、ETag、`/dsh-swarm/api/snapshot` 路由注册 |
+| `client.js` | v0.2：DSH Client 模块工厂；Locale、右侧栏标签类型/正文、标题按钮、像素蜂群与看板组件 |
 | `src/store.js` | `BoardStore`：按根会话加载/创建/保存状态，分配 seq，裁剪历史，临时文件 + rename |
 | `src/protocol.js` | 纯函数：名字/标题/brief 校验、mention 解析、板文本渲染 |
 | `src/prompts.js` | 独立 worker 首条消息、协调者技能正文、工具 guidance |
@@ -146,3 +148,51 @@ MVP 外：narrator、monitor、channels、worker 自建 helper、独立作者工
 以上均已修复并加入测试：句柄在 settle 删除、kill/卸载总按持久 id interrupt、已杀发送者拒帖、根锁串行写与投递（dispose 在锁外）、文件锁内每次重读改写、`agent.status` 实时判定、`resolveMaxDepth()` 透传、`defaultRoute()` 遵循、空串视作省略、四工具声明 `host:"independent"`。修复后再次重载插件并执行真机回归（见 `VERIFICATION.md` 第 6 节），原首轮实测证据保留以记录发现过程。
 
 第二轮复核又发现一个只在重载瞬间触发的条件性竞态：某 worker A 正持根锁向目标 W `sendMessage`，W 在 closing 过程中同时又排队 `post_message` 等根锁，而卸载正在 `dispose(W)` 等待 W idle，可能成环或让投递重试把 W 冷恢复。现已修复：`withRootLock` 的等待可被 lifetime abort 立即拒绝并正确释放队列 gate；`deliverMentions` 的 `sendMessage` 使用与 lifetime 合并的 signal；投递前与每个目标前重查卸载状态；启动后自检失败会回滚 `id:null` 预留成员；文件锁增加随机 token 归属检查与死进程 PID 立即回收。fake-host 增加可阻塞且响应 abort 的投递，25 项测试全部通过，其中包含“在途投递 + 排队发帖 + 同时卸载”的回归用例。
+
+## 10. UI 看板（v0.2）
+
+### 10.1 目标与边界
+
+用户提出“我要 UI 看板”，并在等待期间对 Antigravity 面板“像素蜂群”的具象表达表示认可。v0.2 给现有 Host 插件增加 DSH 原生右侧栏看板，不改动已通过验证的 worker/消息板协议。看板只读展示当前会话（或 live worker 所属根会话）的标题、实时 worker 状态/模型/brief、容量、消息板与流式更新；发消息、增删 worker、切模型仍由协调者工具操作。独立编辑式 Overview、截图时间线仍不做。
+
+### 10.2 为什么是右侧栏标签页
+
+`sidebar.right.pane.tab` 是 `session` scope 的 keyed slot，天然随当前会话切换，可停靠、分栏、浮动、全屏，宽度可调且由 DSH 管理持久化。若放在 `conversation.composer.dock` 等小区域无法承载 worker 名册和长消息；若另起主面板会抢占对话；若在 Host 返回 HTML iframe 会丢失主题 token、locale 与明暗切换，全部被官方实践排除。因此：
+
+- `ctx.sidebarRightTabs.register({id:'@local/dsh-swarm/board', kind:'swarm-board', title, guide:[…]})` 注册页面类型与指南入口；
+- `ctx.slots.inject('sidebar.right.pane.tab', …register({key:'@local/dsh-swarm/board', locale:'dshSwarm'}, SwarmBoard))` 注册正文；
+- `conversation.session.header.actions` 注册 `Swarm` 小按钮，`inject(sessionId)` 返回 `openBoard`，调用 `ctx.sidebarRight.openTabIn(sessionId,'swarm-board')`，将面板定位到当前会话。
+- `client.js` 只用宿主 `require('react')`，不加载任何 DSH 内部 UI 包；所有控件、图标自写，颜色只用 `Theme` 观察到的 `--dsw-alias-*` token。`dsh.client` 声明 `platform:'web', immediately:true`，inject 两个提供槽位的官方 Client 包以排序激活。
+
+### 10.3 Host → Client 快照桥
+
+新增 `src/ui-bridge.js`，由 Host `ctx.inject(['webServer'], …)` 可选注册 `GET /dsh-swarm/api/snapshot`（`auth:'required'`）。无 WebServer 的 headless profile 自动跳过，不破坏原 Host-only 能力。
+
+1. Handler 再次验证 `peer.principal.kind === 'owner'`、方法 GET、`sessionId` 存在/长度/控制字符校验；非 owner 403、未认证由 webServer 直接 401。
+2. `buildSwarmSnapshot(ctx, store, sessionId)`：尝试 `agents.get(sessionId)`；若为 live worker 用 `subagents.rootOf` 解析根会话。通过新增 `BoardStore.peek(rootId)` 在文件锁内只读最新状态，**不创建**空板。用 `agents.get(member.id).status` 与 `killedAt` 映射实时状态，容量来自 `capacityOf`（根不 live 时为 null）。
+3. 输出裁剪：最多最近 100 帖；每帖文本最多 6000 字符；每份 brief 最多 12000 字符；记录原长度/是否截断与 `hidden_older_count`。保留 `last_result`/时间/模型/kind 等展示所需字段，不传内部 authorId 或完整 Session。
+4. 响应确定性 JSON；ETag = 内容 SHA-256 前 32 hex，`Cache-Control: private, no-cache`，命中 `If-None-Match` 返回 304 无正文；每次变化自然产生新 ETag（状态/容量变化也算）。
+5. 错误捕获返回 500 JSON；`BoardStore` 读失败信息可诊断。
+
+### 10.4 Client 数据结构与刷新
+
+- 组件以 `useEffect([sessionId])` 启停：立即拉取，每 1200 ms 轮询；`document.visibilityState === 'hidden'` 时跳过，可见时立即请求；卸载/切会话 abort 在途 fetch。无重叠请求（inFlight 标志）。
+- 304：只更新本地“同步于 HH:mm:ss”，不改 snapshot；新内容：替换 snapshot 并刷新；错误保留上次 snapshot 显示离线横幅，首次失败显示重试。
+- 派生数据 `useMemo`：状态计数、按 `all/coordinator/workers/system` 过滤、正文/from/#seq 大小写不敏感搜索。类别命名修正过 worker/workers 的映射，单元测试覆盖。
+- 自动跟随：state `follow` 初始 true，新快照/筛选变化时若跟随则滚动到底；`onScroll` 距底 >36px 自动暂停，回到底部恢复；顶部按钮可恢复跟随。各滚动容器/按钮有 aria-label、focus-visible；颜色之外都有文字/形状。
+
+### 10.5 视觉与像素蜂群
+
+- 顶栏：hub 标识、标题、绿色脉冲“实时同步”/红色“连接中断”、同步时间、跟随/刷新。
+- 像素蜂群场景（原创像素图样，不使用 Antigravity 资产）：协调者为居中的深色 hub 方块，最近最多 8 名成员是 10×8 像素网格组成的小蜜蜂，沿椭圆分布并以虚线连接协调者。状态色：working 用主题 warn/honey 色并上下浮动、连线流动；waiting 用 success 色缓慢浮动；starting 脉冲；stopped idle 灰；killed 淡红半透明。蜂下显示 `@name`，整体 `aria-hidden`，完整信息在名册重复表达；`prefers-reduced-motion` 禁用动画。
+- 概览：容量条（width% 过渡）与四类计数；名册自适应网格（minmax 178px），卡片包含首字母像素块、名字、模型（provider/model 做 title，窄宽省略）、状态胶囊、`<details>` 完整 brief；被杀卡降透明度保留证据。
+- 消息板：语义色左侧条（coordinator brand / worker success / system warn 虚线），消息标题行作者/任务 brief 标签/本地时间/#seq；正文 `white-space: pre-wrap; overflow-wrap:anywhere` 防长路径撑爆，@mention 仅高亮显示不渲染 HTML/Markdown，React 自动转义。截断有说明胶囊。
+- 文案：`ctx.locale.register('dshSwarm',{zh,en})`，约 50 个键，测试保证中英键与 `{placeholder}` 完全一致。没有使用原自带的 `ui-primitives` 包。
+
+### 10.6 测试与真机验证
+
+自动化新增 `test/ui-bridge.test.js`（5 项）与 `test/client.test.js`（5 项），总数 35。ui-bridge 测试覆盖只读不创板、5 种状态映射、容量、根解析、截断/隐藏计数、owner/GET/参数/ETag 304+变更、路由注册清理；client 测试在 `node:vm` 载入真实 client.js，核对 id/React 单一依赖、字典键/占位符、Locale/slots/tab/header 注册、纯函数（包括 workers 过滤与蜂群几何）、主题 token 白名单。它们不进行真实 DOM 渲染，因此实际页面另做真机验证。
+
+真机 DSH 0.4.0-alpha.1 + `application: applied`：`cordis_inspect Slots.listSubTree` 在 `sidebar.right.pane.tab` 显示 `@local/dsh-swarm/board` active，在 `conversation.session.header.actions` 显示 `dsh-swarm-board` active；真实 Windows 窗口中看板自动出现（右侧栏 752px 宽），截图确认标题/实时状态/容量/名册/消息版式正常。通过 Host 工具改标题与启动真实 `ui-check` worker 后，无需刷新页面：约 1.2s 内标题变“DSH Swarm 看板验收”，容量 0/8→1/8，计数 0 执行中→1 执行中，蜂群中 `@ui-check` 变为琥珀色振翅、名册卡片显示“执行中”；worker 12 秒后发 `[done]`，界面自动变为蜂群灰蜂、计数 1 已停止、消息总数 21/21→22/22。随后第二轮回暖 15 秒再做像素蜂群联动验收，同样实时更新到 24/24；页内同时显示真实登录用户和 owner-only 快照成功（证明 fetch 同源认证有效），未认证 HTTP 探测得到 401。截图存于 `docs/preview.png`、`docs/ui-board.png`。
+
+未做/限制：只在当前浅色主题与 752px 停靠宽度上做了截图肉眼验收，未逐项截图深色主题、极窄/浮动/移动布局；这些部分依赖已校验的 token 与 CSS 响应式规则。没有用真实鼠标验证筛选/搜索/跟随按钮点击（纯逻辑与注册已单测），视觉 UI 刷新与顶栏入口显示已有真机证据。看板只读。

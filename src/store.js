@@ -85,6 +85,11 @@ export class BoardStore {
     })
   }
 
+  /** Read the latest persisted state without creating a board for a session that has none. */
+  peek(rootId) {
+    return this.#withFileLock(rootId, () => this.#load(rootId) ?? null)
+  }
+
   /**
    * Atomically read-modify-write the latest persisted state. The mutator is
    * synchronous and receives a fresh object; returning a Promise is an error.

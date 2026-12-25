@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "DSH Swarm",
-    "description": "在 DSH 中运行由共享消息板协作的并行子 Agent 集群。用 /swarm 或加载 swarm 技能开始；新增 swarm、post_message、read_board、swarm_wait 四个工具。worker 共享协调者的工作目录。"
+    "description": "在 DSH 中运行由共享消息板协作的并行子 Agent 集群，并在右侧栏提供实时 Swarm 看板：像素蜂群、worker 名册、容量、消息筛选与搜索。从会话标题旁的 Swarm 按钮或右侧栏「+」指南打开。新增四个工具与 swarm 技能；worker 共享协调者的工作目录。"
   }
 }

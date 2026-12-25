@@ -13,6 +13,7 @@ import {
 } from './src/prompts.js'
 import { BoardStore } from './src/store.js'
 import { buildSwarmTools } from './src/tools.js'
+import { registerSwarmUiBridge } from './src/ui-bridge.js'
 
 export const name = 'dsh-swarm'
 export const inject = ['tools', 'subagents']
@@ -58,6 +59,7 @@ export function apply(ctx, config = {}) {
   for (const definition of tools) {
     ctx.effect(() => ctx.tools.register(definition))
   }
+  registerSwarmUiBridge(ctx, store)
 
   const skills = ctx.get?.('skills')
   if (skills?.register) {
