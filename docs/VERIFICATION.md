@@ -1,7 +1,7 @@
-# 验收记录 — DSH Swarm 0.1.0 → 0.4.0
+# 验收记录 — DSH Swarm 0.1.0 → 0.5.0
 
-日期：2026-12-24 至 2026-12-25（Asia/Singapore）
-运行实例：DSH Desktop `0.4.0-alpha.1`，profile `desktop`
+日期：2026-12-24 至 2026-12-26（Asia/Singapore）
+运行实例：DSH Desktop `0.4.0-alpha.1`（v0.1–v0.4）；`0.4.0-alpha.2`（v0.5），profile `desktop`
 根会话：`session-<redacted>`
 状态文件：`%USERPROFILE%\.dsh\storages\dsh-swarm\<session-hash>.json`
 
@@ -262,3 +262,62 @@ Workers running: 0/8.
   已移除且源目录保持不变。新会话可用工具目录中重新出现 `swarm` 技能。
 - GitHub 公开仓库、标签和 Release 在提交后创建；npm 账号尚未登录，因此本版本只完成
   npm-ready 元数据与 tarball 预检，**未执行 npm publish**。
+
+## 11. 右侧会话面板常驻蜂群分栏（v0.5.0，2026-12-26）
+
+### 11.1 运行时与自动化
+
+- `cordis_inspect(Runtime.getVersion)`：运行中的 DSH 为 **`0.4.0-alpha.2`**；检查
+  `@deepseek-ai/dsh-client-ui-session-panel@0.4.0-alpha.2` 的 README、`slots.ts` 与在线
+  `Slots.listSubTree()`，确认 `conversation.session.panel.section` 为原生的自定义分栏扩展点，
+  dsh-context 等插件也通过它注册静态卡片。`engines.dsh` 提升至 `^0.4.0-alpha.2`。
+- 版本升至 `0.5.0`。Client 增加 `SwarmPanelSection`（`id:'dsh-swarm', order:150`）并抽出
+  `useSwarmSnapshot` 与 `panelViewState`；无 Host 工具/HTTP/存储格式改动，无新依赖。
+- 自动化：`node --check index.js client.js src/tools.js src/ui-bridge.js` 通过；
+  `node --test` → **36/36 通过**（新增分栏注册、注入、`panelViewState` 测试）。
+- 验证时发现原有的并行写盘测试偶发 Windows `EPERM`：`openSync(lockPath,'wx')` 在另一进程的
+  锁文件仍处于 delete-pending 时返回 `EPERM`。`store.js` 将 Windows 的这一瞬态错误也视为
+  锁竞争，走原 deadline/stale 检查，而不是立即让写入失败；`test/store-process.test.js` 连续
+  重跑 6 次均通过，随后全套测试连续通过。`CHANGELOG` 记录为 Fixed。
+- `npm pack --dry-run`：`dsh-plugin-swarm@0.5.0`，**22 个文件**，约 1.16 MB（解包约 1.35 MB），
+  包含 `LICENSE`、`CHANGELOG.md`、`CONTRIBUTING.md` 与 `docs/session-panel.png`。
+
+### 11.2 真实 DSH Desktop 窗口验收
+
+1. **装配与顺序**：编辑链接安装的 `client.js` 后 HMR 加载新模块；真实窗口中工作区会话的
+   Chat 视图右侧 Session panel 出现 **Swarm 蜂群** 分栏，位于 dsh-context 的「上下文」卡片
+   之后、内置「子智能体」列表之前；未出现第二份子智能体列表。截图
+   `docs/session-panel.png`（316×534，真实窗口裁剪）显示上下文末尾、完整蜂群分栏与
+   「子智能体 13」标题。
+2. **真实 worker 实时联动**：已有 7 只休息工蜂 + 4 只归档蜂；调用
+   `swarm add name:"panel-demo"` 启动真实 DSH worker（仅 PowerShell `Start-Sleep -Seconds 30`
+   后 `post_message @coordinator [done]`，不写文件）。立即在面板看到第 8 只蜂出现，
+   HUD `1 / 8` 亮一格、状态变为 `1 执行中 / 0 空闲 / ...`，顶部标题保持真实板标题
+   “DSH Swarm 看板验收”；约 30 秒后同一分栏自动变为 `0 / 8`、`8 休息中`，所有 8 只蜂落地，
+   完成通知和 #40 回报可见。截取活动态与完成态窗口截图（仅用于核对，未写入仓库）。
+3. **8 蜂排版**：停靠态下 6 个常见名字与最长的 `@panel-demo` 均完整可读，无名字/蜂后/容量
+   徽章互相遮挡；初版标签 `max-width:62px` 会截断 `@panel-demo`，调整为 74px 并略缩字号与
+   内边距后复查，完整显示且与 `@chat-demo`、`@ui-check`、`@honey` 等仍不相碰。
+4. **点击工蜂**：在分栏直接点击 `@chat-demo`，右侧栏打开真实
+   `Swarm worker: chat-demo` 原生子会话标签，显示已完成的两轮任务与用量；关闭该标签回到
+   面板，显示与计数正常。点面板「打开完整看板」打开并聚焦完整 `Swarm 蜂群看板` 标签，
+   8 只蜂与日志 #36–#40 完整显示；右上 X 关闭后回到 Session panel。
+5. **280px 浮层态**：打开完整看板使右侧栏占位后，点击会话标题栏的会话面板开关，面板以
+   280px 浮层显示在正文上方；滚动到 Swarm 分栏，8 只蜂、名字、计数与「打开完整看板」
+   全部可读，无横向裁切或溢出。按 Escape 关闭浮层，重新打开完整看板正常。
+6. **空蜂群态**：切换到无 swarm 的真实会话「你好」的 Chat 视图；右侧 Session panel 中
+   Swarm 分栏显示休息蜂后、“这里还没有蜂群”、“还没有蜂群。用 swarm 技能开始协作。”与
+   「打开完整看板」，为轻量提示卡而非大块空白；切回工作区会话后原 8 只蜂仍实时恢复。
+   测试结束后无运行中测试 worker（`panel-demo` 已 stopped）。
+
+### 11.3 边界与未验证
+
+- 仅验证当前浅色主题；紧凑分栏沿用 `--dsw-alias-*` token，深色主题仍沿用原界面待人工验收项，
+  本轮未单独截图。`prefers-reduced-motion` 对面板子树的禁用规则由代码/样式核对，未强制切换
+  系统偏好录制动画对比。按钮均为原生 `<button>` 并有 `aria-label`/`title` 与 focus-visible，
+  未逐键遍历全部 8 个蜂按钮的 Tab 顺序。
+- 空态/错误态中，空态在真实无 swarm 会话验收；加载/首次错误/重试与旧快照离线提示由
+  `panelViewState` 单测和代码路径覆盖，未制造真实网络中断截图。`starting` 禁用与 `killed`
+  仅归档的行为沿用既有测试与逻辑，不重新启动 killed 子会话验证。
+- Session panel 属于 DSH 内置组件；若其他 profile 不加载它，`ctx.slots.inject` 不会注册
+  分栏，但标题按钮与完整看板仍可用。该限制写入 README。

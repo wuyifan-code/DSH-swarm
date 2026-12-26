@@ -47,7 +47,7 @@ test('client locale dictionaries have identical keys, non-empty copy, and matchi
   }
 })
 
-test('client applies locale, right-sidebar tab type, body slot, and header button', () => {
+test('client applies locale, right-sidebar tab, header button, and Session panel section', () => {
   const plugin = loadClient()
   const namespaces = []
   const tabTypes = []
@@ -84,7 +84,7 @@ test('client applies locale, right-sidebar tab type, body slot, and header butto
     },
     slots: {
       inject(name, callback) {
-        assert.ok(['sidebar.right.pane.tab', 'conversation.session.header.actions'].includes(name))
+        assert.ok(['sidebar.right.pane.tab', 'conversation.session.header.actions', 'conversation.session.panel.section'].includes(name))
         return callback()
       },
       register(meta, component) {
@@ -128,7 +128,38 @@ test('client applies locale, right-sidebar tab type, body slot, and header butto
   const injected = button.meta.inject('session-123')
   injected.openBoard()
   assert.deepEqual(opened, [['session-123', 'swarm-board']])
-  assert.equal(effects.length, 4)
+
+  const section = registrations.find((entry) => entry.meta.name === 'conversation.session.panel.section')
+  assert.equal(section.meta.id, plugin.__test.SWARM_PANEL_SECTION_ID)
+  assert.equal(section.meta.order, plugin.__test.SWARM_PANEL_ORDER)
+  assert.equal(section.meta.locale, 'dshSwarm')
+  assert.equal(section.meta.label(), 'panel.title')
+  assert.equal(typeof section.component, 'function')
+  const panelInjected = section.meta.inject('session-123')
+  assert.equal(typeof panelInjected.openBoard, 'function')
+  assert.equal(typeof panelInjected.openConversation, 'function')
+  assert.equal(panelInjected.openBoard(), true)
+  assert.deepEqual(opened, [['session-123', 'swarm-board'], ['session-123', 'swarm-board']])
+  const resourcesBefore = openedResources.length
+  assert.equal(panelInjected.openConversation({
+    parentSessionId: 'root-session', childSessionId: 'child-session', mode: 'continuable',
+  }), true)
+  assert.equal(openedResources.length, resourcesBefore + 1)
+  assert.equal(
+    openedResources.at(-1).address,
+    'dsh-resource://subagentchat/session/child-session?parent=root-session&mode=continuable',
+  )
+  assert.equal(effects.length, 5)
+})
+
+test('panel view state distinguishes loading, error, empty, ready, and stale snapshot', () => {
+  const { panelViewState } = loadClient().__test
+  assert.equal(panelViewState(null, true, null), 'loading')
+  assert.equal(panelViewState(null, false, 'offline'), 'error')
+  assert.equal(panelViewState(null, false, null), 'empty')
+  assert.equal(panelViewState({ swarm: null }, false, null), 'empty')
+  assert.equal(panelViewState({ swarm: { title: 'build' } }, false, null), 'ready')
+  assert.equal(panelViewState({ swarm: { title: 'build' } }, false, 'offline'), 'ready')
 })
 
 test('client pure helpers cover status, filters, mentions, hues, pixel sprites, swarm slots, and time', () => {

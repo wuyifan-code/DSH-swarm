@@ -188,7 +188,12 @@ export class BoardStore {
         fd = fs.openSync(lockPath, 'wx')
         break
       } catch (error) {
-        if (error === null || typeof error !== 'object' || error.code !== 'EEXIST') {
+        const code = error !== null && typeof error === 'object' ? error.code : undefined
+        // Windows may report EPERM while another process's lock file is still
+        // delete-pending. Treat it as contention so the deadline and stale-lock
+        // recovery govern the wait instead of failing the write immediately.
+        const contention = code === 'EEXIST' || (process.platform === 'win32' && code === 'EPERM')
+        if (!contention) {
           throw new Error(`Cannot lock swarm state ${lockPath}: ${error instanceof Error ? error.message : String(error)}`)
         }
         try {

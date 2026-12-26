@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "DSH Swarm",
-    "description": "Run parallel DSH subagents that collaborate through a shared message board, with a swarm-first live hive board in the right sidebar. Colorful pixel bees orbit their crowned coordinator; click any bee to open that worker's real, live DSH subagent conversation in the sidebar. Return to the hive for status, model, brief, and honeycomb on-duty capacity; every hive-log entry carries its bee avatar."
+    "description": "Run parallel DSH subagents that collaborate through a shared message board, with a swarm-first live hive board in the right sidebar. A persistent Session panel section shows a compact, interactive pixel hive; click any bee to open that worker's real, live DSH subagent conversation, while the full board keeps status, model, brief, honeycomb capacity, and log."
   }
 }

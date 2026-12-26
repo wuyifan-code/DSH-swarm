@@ -3,6 +3,26 @@
 All notable changes to DSH Swarm are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-26
+
+### Added
+
+- A persistent **Swarm hive** section in the DSH Session panel, registered through `conversation.session.panel.section` at order 150 (after Context, before the built-in Subagents list).
+- A compact live pixel hive inside that section: up to eight worker bees with stable hues, queen state, animated trails, honeycomb capacity, status counts, and an **Open full board** action. Clicking a working, waiting, or resting bee opens its native DSH subagent conversation.
+- Compact loading, empty-hive, request-error, and stale-snapshot states for the panel section. The empty state is a lightweight invitation rather than a large blank hive.
+- `docs/session-panel.png` and expanded design/verification notes.
+
+### Changed
+
+- Extracted the snapshot polling, ETag, visibility, refresh, and stale-snapshot behavior into a shared `useSwarmSnapshot` hook used by both the full board and the Session panel section.
+- Worker selection made from the panel is remembered when the full board opens.
+- The built-in Subagents section remains untouched, so workers are still listed there individually.
+- Bumped the tested runtime floor to DSH Desktop `0.4.0-alpha.2`; no Host tool, HTTP route, storage schema, or dependency changes.
+
+### Fixed
+
+- Windows lock creation now retries the transient `EPERM` returned while another process's lock file is still delete-pending, preventing an occasional parallel-writer failure.
+
 ## [0.4.0] - 2026-12-25
 
 ### Added
@@ -45,4 +65,5 @@ All notable changes to DSH Swarm are documented here. The project follows
 - Persistent per-root-session JSON message boards with cross-process locking, ordering, bounded retention, and root-session isolation.
 - Worker naming, mention routing, wake-up, model selection, capacity and depth limits, cold resume, permanent removal, and teardown handling.
 
+[0.5.0]: https://github.com/wuyifan-code/DSH-swarm/releases/tag/v0.5.0
 [0.4.0]: https://github.com/wuyifan-code/DSH-swarm/releases/tag/v0.4.0

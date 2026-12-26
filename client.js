@@ -8,6 +8,8 @@ window.__ModuleLoader__.load({
     const NAMESPACE = 'dshSwarm'
     const TAB_ID = 'dsh-plugin-swarm/board'
     const TAB_KIND = 'swarm-board'
+    const SWARM_PANEL_SECTION_ID = 'dsh-swarm'
+    const SWARM_PANEL_ORDER = 150
     const SNAPSHOT_PATH = '/dsh-swarm/api/snapshot'
     const POLL_MS = 1200
     const UNTITLED = 'Untitled swarm'
@@ -16,6 +18,12 @@ window.__ModuleLoader__.load({
 
     const zh = {
       title: 'Swarm 蜂群看板',
+      'panel.title': 'Swarm 蜂群',
+      'panel.openBoard': '打开完整看板',
+      'panel.openBoardHint': '打开完整蜂群看板，查看工蜂档案与日志',
+      'panel.empty': '还没有蜂群。用 swarm 技能开始协作。',
+      'panel.stale': '同步中断，正在显示上次蜂群画面',
+      'panel.stageAria': '实时蜂群：点一只工蜂打开它的对话',
       headerButton: 'Swarm',
       headerHint: '打开 Swarm 蜂群看板',
       guideDescription: '以像素蜂群为核心的实时看板：工蜂状态、任务与蜂群日志',
@@ -81,6 +89,12 @@ window.__ModuleLoader__.load({
 
     const en = {
       title: 'Swarm hive board',
+      'panel.title': 'Swarm hive',
+      'panel.openBoard': 'Open full board',
+      'panel.openBoardHint': 'Open the complete hive with worker profiles and log',
+      'panel.empty': 'No swarm yet. Start one with the swarm skill.',
+      'panel.stale': 'Sync interrupted — showing the last hive frame',
+      'panel.stageAria': 'Live swarm: select a worker bee to open its conversation',
       headerButton: 'Swarm',
       headerHint: 'Open the Swarm hive board',
       guideDescription: 'A pixel-swarm-first live board for worker state, assignments, and the hive log',
@@ -843,8 +857,76 @@ window.__ModuleLoader__.load({
 @media (max-height: 720px) {
   .dsh-hive-canvas { height: 232px; }
 }
+
+/* compact Session panel section */
+.dsh-hive-panel, .dsh-hive-panel * { box-sizing: border-box; }
+.dsh-hive-panel {
+  --dsh-hive-working: var(--dsw-alias-state-warn-primary);
+  --dsh-hive-idle: var(--dsw-alias-state-success-primary);
+  --dsh-hive-resting: var(--dsw-alias-state-idle-primary);
+  --dsh-hive-error: var(--dsw-alias-state-error-primary);
+  width: 100%; min-width: 0; display: flex; flex-direction: column; gap: 7px;
+  color: var(--dsw-alias-label-primary); font: inherit; font-size: 12px; line-height: 1.4; -webkit-font-smoothing: antialiased;
+}
+.dsh-hive-panel button { font: inherit; -webkit-tap-highlight-color: transparent; }
+.dsh-hive-panel__meta { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 0 1px; }
+.dsh-hive-panel__name { flex: 1 1 auto; min-width: 0; font-size: 11.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dsh-hive-panel .dsh-hive-live { flex: none; gap: 4px; font-size: 10px; font-weight: 650; letter-spacing: .01em; }
+.dsh-hive-panel .dsh-hive-live__dot { width: 5px; height: 5px; }
+.dsh-hive-panel__canvas {
+  height: 216px; border-radius: 14px;
+  border: 1px solid color-mix(in srgb, #d79a2e 30%, var(--dsw-alias-border-l1));
+  box-shadow: 0 7px 18px color-mix(in srgb, #b8770a 9%, transparent), 0 1px 0 color-mix(in srgb, #fff7d6 45%, transparent) inset;
+}
+.dsh-hive-panel .dsh-hive-hud { left: 8px; right: 8px; top: 8px; }
+.dsh-hive-panel .dsh-hive-hud-chip { min-height: 20px; padding: 1px 6px; font-size: 9.5px; }
+.dsh-hive-panel .dsh-hive-cell { width: 7px; height: 8px; }
+.dsh-hive-panel .dsh-hive-meter__num { font-size: 9.5px; }
+.dsh-hive-panel .dsh-hive-bee__art { width: 38px; height: 34px; border-radius: 12px; }
+.dsh-hive-panel .dsh-hive-bee__label { max-width: 74px; gap: 2.5px; padding: 1px 4px 1.5px; font-size: 9.25px; }
+.dsh-hive-panel .dsh-hive-bee__dot { width: 4.5px; height: 4.5px; }
+.dsh-hive-panel .dsh-hive-bee:disabled { cursor: default; opacity: .72; }
+.dsh-hive-panel .dsh-hive-bee:disabled:hover { transform: translate(-50%, -50%); }
+.dsh-hive-panel .dsh-hive-queen__label { max-width: 68px; gap: 3px; padding: 1px 6px 1.5px; font-size: 10px; }
+.dsh-hive-panel__footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 8px; }
+.dsh-hive-panel .dsh-hive-stats { gap: 4px 5px; }
+.dsh-hive-panel .dsh-hive-stat { height: 20px; padding: 0 6px; gap: 3px; font-size: 9.5px; }
+.dsh-hive-panel .dsh-hive-stat b { font-weight: 700; }
+.dsh-hive-panel__open, .dsh-hive-panel__retry {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 26px; padding: 0 9px; border-radius: 999px;
+  color: var(--dsw-alias-label-primary); font-size: 10px; font-weight: 700; line-height: 1; white-space: nowrap; cursor: pointer;
+  transition: background-color .14s ease, border-color .14s ease;
+}
+.dsh-hive-panel__open {
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 30%, var(--dsw-alias-border-l1));
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 9%, var(--dsw-alias-bg-layer-1));
+}
+.dsh-hive-panel__open:hover { background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 17%, var(--dsw-alias-bg-layer-1)); border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 44%, var(--dsw-alias-border-l2)); }
+.dsh-hive-panel__retry { border: 1px solid var(--dsw-alias-border-l2); background: transparent; }
+.dsh-hive-panel__retry:hover { background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent); }
+.dsh-hive-panel__open:focus-visible, .dsh-hive-panel__retry:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
+.dsh-hive-panel__stale {
+  padding: 4px 7px; border-radius: 8px; font-size: 10px; line-height: 1.35; color: var(--dsw-alias-label-primary);
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 30%, var(--dsw-alias-border-l1));
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 11%, transparent);
+}
+.dsh-hive-panel__state {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 7px 8px; min-width: 0; padding: 8px 9px; border-radius: 12px;
+  border: 1px solid color-mix(in srgb, #d79a2e 24%, var(--dsw-alias-border-l1));
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 6%, var(--dsw-alias-bg-layer-1));
+}
+.dsh-hive-panel__state--error {
+  border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 25%, var(--dsw-alias-border-l1));
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 6%, var(--dsw-alias-bg-layer-1));
+}
+.dsh-hive-panel__state-art { flex: none; display: inline-flex; align-items: center; justify-content: center; }
+.dsh-hive-panel__state-copy { flex: 1 1 110px; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.dsh-hive-panel__state-copy b { font-size: 11.5px; font-weight: 700; overflow-wrap: anywhere; }
+.dsh-hive-panel__state-copy span { font-size: 10.5px; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
+.dsh-hive-panel__state-actions { flex: none; display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
 @media (prefers-reduced-motion: reduce) {
-  .dsh-hive-board *, .dsh-hive-board *::before, .dsh-hive-board *::after { animation: none !important; transition: none !important; }
+  .dsh-hive-board *, .dsh-hive-board *::before, .dsh-hive-board *::after,
+  .dsh-hive-panel *, .dsh-hive-panel *::before, .dsh-hive-panel *::after { animation: none !important; transition: none !important; }
 }
 `
 
@@ -952,26 +1034,21 @@ window.__ModuleLoader__.load({
         post.truncated ? h('span', { className: 'dsh-hive-post__truncated' }, t('post.truncated', { length: post.length })) : null))
     }
 
-    function SwarmBoard({ sessionId, t, openConversation }) {
+    function panelViewState(snapshot, loading, error) {
+      if (snapshot) return snapshot.swarm ? 'ready' : 'empty'
+      if (loading) return 'loading'
+      if (error) return 'error'
+      return 'empty'
+    }
+
+    function useSwarmSnapshot(sessionId) {
       const [snapshot, setSnapshot] = useState(null)
       const [loading, setLoading] = useState(true)
       const [error, setError] = useState(null)
       const [refreshing, setRefreshing] = useState(false)
       const [lastSync, setLastSync] = useState(null)
-      const [filter, setFilter] = useState('all')
-      const [query, setQuery] = useState('')
-      const [follow, setFollow] = useState(true)
-      const [selectedName, setSelectedNameState] = useState(() => rememberedSelection.get(sessionId) ?? null)
-      const [showArchive, setShowArchive] = useState(false)
       const etagRef = useRef('')
-      const manualRef = useRef(null)
-      const scrollerRef = useRef(null)
-
-      const setSelectedName = useCallback((name) => {
-        if (name) rememberedSelection.set(sessionId, name)
-        else rememberedSelection.delete(sessionId)
-        setSelectedNameState(name)
-      }, [sessionId])
+      const refreshRef = useRef(null)
 
       useEffect(() => {
         let alive = true
@@ -981,12 +1058,8 @@ window.__ModuleLoader__.load({
         setSnapshot(null)
         setLoading(true)
         setError(null)
+        setRefreshing(false)
         setLastSync(null)
-        setFilter('all')
-        setQuery('')
-        setFollow(true)
-        setSelectedNameState(rememberedSelection.get(sessionId) ?? null)
-        setShowArchive(false)
         etagRef.current = ''
 
         const tick = async (manual) => {
@@ -1032,7 +1105,7 @@ window.__ModuleLoader__.load({
           }
         }
 
-        manualRef.current = () => { void tick(true) }
+        refreshRef.current = () => { void tick(true) }
         void tick(false)
         timer = setInterval(() => {
           if (document.visibilityState !== 'hidden') void tick(false)
@@ -1046,8 +1119,165 @@ window.__ModuleLoader__.load({
           if (timer !== null) clearInterval(timer)
           document.removeEventListener('visibilitychange', onVisibility)
           if (controller) controller.abort()
-          manualRef.current = null
+          refreshRef.current = null
         }
+      }, [sessionId])
+
+      const refresh = useCallback(() => {
+        if (refreshRef.current) refreshRef.current()
+      }, [])
+      return { snapshot, loading, error, refreshing, lastSync, refresh }
+    }
+
+    function SwarmPanelSection({ sessionId, t, presentation, dismissOverlay, openBoard, openConversation }) {
+      const { snapshot, loading, error, refresh } = useSwarmSnapshot(sessionId)
+      const swarm = snapshot && snapshot.swarm ? snapshot.swarm : null
+      const members = swarm ? swarm.members : []
+      const counts = useMemo(() => countStatuses(members), [members])
+      const slots = useMemo(() => hiveSlots(members), [members])
+      const view = panelViewState(snapshot, loading, error)
+      const dismiss = useCallback(() => {
+        if (typeof dismissOverlay === 'function') dismissOverlay()
+      }, [dismissOverlay])
+
+      const openFullBoard = useCallback(() => {
+        if (typeof openBoard !== 'function') return
+        let opened = false
+        try {
+          opened = openBoard() !== false
+        } catch (cause) {
+          if (typeof console !== 'undefined') console.warn('[dsh-swarm] could not open the full board', cause)
+        }
+        if (opened) dismiss()
+      }, [dismiss, openBoard])
+
+      const openBee = useCallback((member) => {
+        if (!member || !member.id || !snapshot || !snapshot.root_id) return
+        if (member.killed_at || member.status === 'killed' || member.status === 'starting') return
+        if (typeof openConversation !== 'function') return
+        rememberedSelection.set(sessionId, member.name)
+        let opened = false
+        try {
+          opened = openConversation({
+            parentSessionId: snapshot.root_id,
+            childSessionId: member.id,
+            mode: member.subagent_mode || 'continuable',
+          }) === true
+        } catch (cause) {
+          if (typeof console !== 'undefined') console.warn('[dsh-swarm] could not open the worker conversation', cause)
+        }
+        if (opened) dismiss()
+      }, [dismiss, openConversation, sessionId, snapshot])
+
+      const className = `dsh-hive-panel${presentation ? ` dsh-hive-panel--${presentation}` : ''}`
+      if (view !== 'ready') {
+        const isError = view === 'error'
+        const isLoading = view === 'loading'
+        const artState = isLoading ? 'working' : isError ? 'stopped' : 'landed'
+        const heading = isLoading ? t('loading') : isError ? t('errorTitle') : t('empty.title')
+        const body = isError ? t('errorBody', { message: error }) : isLoading ? null : t('panel.empty')
+        return h('div', { className, 'data-dsh-swarm': 'panel-section', 'data-state': view },
+          h('style', null, BOARD_CSS),
+          h('div', { className: `dsh-hive-panel__state${isError ? ' dsh-hive-panel__state--error' : ''}`, role: isError ? 'alert' : undefined },
+            h('span', { className: 'dsh-hive-panel__state-art' }, h(PixelBee, { name: 'coordinator', state: artState, queen: true, size: 40 })),
+            h('div', { className: 'dsh-hive-panel__state-copy' },
+              h('b', null, heading),
+              body ? h('span', null, body) : null),
+            h('div', { className: 'dsh-hive-panel__state-actions' },
+              isError ? h('button', {
+                type: 'button', className: 'dsh-hive-panel__retry', 'data-dsh-swarm': 'panel-retry', onClick: refresh,
+              }, t('retry')) : null,
+              !isLoading ? h('button', {
+                type: 'button', className: 'dsh-hive-panel__open', 'data-dsh-swarm': 'panel-open-board',
+                title: t('panel.openBoardHint'), 'aria-label': t('panel.openBoardHint'), onClick: openFullBoard,
+              }, t('panel.openBoard')) : null)))
+      }
+
+      const qStatus = queenStatus(counts)
+      const title = swarm.title === UNTITLED ? t('untitled') : swarm.title
+      const capacity = swarm.capacity
+      const liveClass = error ? 'is-offline' : 'is-live'
+      const liveLabel = error ? t('offline') : t('live')
+      const statsKeys = ['working', ...(counts.starting > 0 ? ['starting'] : []), 'waiting', 'stopped', ...(counts.killed > 0 ? ['killed'] : [])]
+      return h('div', { className, 'data-dsh-swarm': 'panel-section', 'data-state': 'ready' },
+        h('style', null, BOARD_CSS),
+        h('div', { className: 'dsh-hive-panel__meta' },
+          h('span', { className: 'dsh-hive-panel__name', title }, title),
+          h('span', { className: `dsh-hive-live ${liveClass}`, role: 'status' },
+            h('span', { className: 'dsh-hive-live__dot', 'aria-hidden': true }), liveLabel)),
+        error ? h('div', { className: 'dsh-hive-panel__stale', role: 'status', title: error }, t('panel.stale')) : null,
+        h('div', { className: 'dsh-hive-canvas dsh-hive-panel__canvas', role: 'group', 'aria-label': t('panel.stageAria') },
+          capacity ? h('div', { className: 'dsh-hive-hud' },
+            h('span', { className: 'dsh-hive-hud-chip dsh-hive-hud-capacity' }, h(HiveMeter, { capacity, t }))) : null,
+          h('svg', { className: 'dsh-hive-trails', viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': true, focusable: false },
+            slots.map((slot, index) => h('path', {
+              key: slot.member.name, d: `M 50 50 L ${slot.x.toFixed(2)} ${slot.y.toFixed(2)}`,
+              className: `dsh-hive-trail dsh-hive-trail--${slot.status}`,
+              style: { stroke: slot.accent, '--trail-delay': `-${(index * 0.23).toFixed(2)}s` },
+            }))),
+          h('div', {
+            className: 'dsh-hive-queen', 'data-status': qStatus, role: 'img',
+            'aria-label': `${t('post.coordinator')} · ${t('status.' + qStatus)}`,
+          },
+          h('span', { className: 'dsh-hive-queen__art' }, h(PixelBee, { name: 'coordinator', state: qStatus, queen: true, size: 56, delay: '-0.09s' })),
+          h('span', { className: 'dsh-hive-queen__label' }, h('i', { className: 'dsh-hive-queen__crown-dot', 'aria-hidden': true }), t('post.coordinator'))),
+          slots.map((slot, index) => {
+            const statusLabel = t(`status.${slot.status}`)
+            const canOpen = Boolean(slot.member.id) && slot.status !== 'starting' && slot.status !== 'killed' && !slot.member.killed_at
+            const beeLabel = canOpen
+              ? `@${slot.member.name} · ${statusLabel} · ${t('inspector.openChatHint', { name: slot.member.name })}`
+              : `@${slot.member.name} · ${statusLabel} · ${t('inspector.openChatUnavailable')}`
+            return h('button', {
+              key: slot.member.name, type: 'button',
+              className: 'dsh-hive-bee', 'data-status': slot.status, 'data-bee-name': slot.member.name,
+              'aria-label': beeLabel, title: canOpen ? `@${slot.member.name} · ${statusLabel} · ${t('inspector.openChat')}` : beeLabel,
+              disabled: !canOpen,
+              style: {
+                left: `${slot.x.toFixed(2)}%`, top: `${slot.y.toFixed(2)}%`,
+                '--bee-accent': slot.accent,
+                '--bee-delay': `-${(index * 0.07).toFixed(2)}s`,
+                '--bob-delay': `-${(index * 0.29).toFixed(2)}s`,
+              },
+              onClick: () => openBee(slot.member),
+            },
+            h('span', { className: 'dsh-hive-bee__art' }, h(PixelBee, {
+              name: slot.member.name, state: slot.status, size: 36, delay: `-${(index * 0.07).toFixed(2)}s`,
+            })),
+            h('span', { className: 'dsh-hive-bee__label' },
+              h('i', { className: 'dsh-hive-bee__dot', 'aria-hidden': true }), `@${slot.member.name}`))
+          })),
+        h('div', { className: 'dsh-hive-panel__footer' },
+          h('div', { className: 'dsh-hive-stats' }, statsKeys.map((key) => h('span', { key, className: `dsh-hive-stat dsh-hive-stat--${key}` },
+            h('i', { className: 'dsh-hive-stat__dot', 'aria-hidden': true }),
+            h('b', null, String(counts[key] ?? 0)),
+            h('span', null, t(`count.${key}`))))),
+          h('button', {
+            type: 'button', className: 'dsh-hive-panel__open', 'data-dsh-swarm': 'panel-open-board',
+            title: t('panel.openBoardHint'), 'aria-label': t('panel.openBoardHint'), onClick: openFullBoard,
+          }, t('panel.openBoard'))))
+    }
+
+    function SwarmBoard({ sessionId, t, openConversation }) {
+      const { snapshot, loading, error, refreshing, lastSync, refresh } = useSwarmSnapshot(sessionId)
+      const [filter, setFilter] = useState('all')
+      const [query, setQuery] = useState('')
+      const [follow, setFollow] = useState(true)
+      const [selectedName, setSelectedNameState] = useState(() => rememberedSelection.get(sessionId) ?? null)
+      const [showArchive, setShowArchive] = useState(false)
+      const scrollerRef = useRef(null)
+
+      const setSelectedName = useCallback((name) => {
+        if (name) rememberedSelection.set(sessionId, name)
+        else rememberedSelection.delete(sessionId)
+        setSelectedNameState(name)
+      }, [sessionId])
+
+      useEffect(() => {
+        setFilter('all')
+        setQuery('')
+        setFollow(true)
+        setSelectedNameState(rememberedSelection.get(sessionId) ?? null)
+        setShowArchive(false)
       }, [sessionId])
 
       const swarm = snapshot && snapshot.swarm ? snapshot.swarm : null
@@ -1109,7 +1339,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'dsh-hive-state__hive' }, h(PixelBee, { name: 'coordinator', state: 'stopped', queen: true, size: 84 })),
           h('h3', { className: 'dsh-hive-state__title' }, t('errorTitle')),
           h('p', { className: 'dsh-hive-state__text' }, t('errorBody', { message: error })),
-          h('button', { type: 'button', className: 'dsh-hive-button', onClick: () => { if (manualRef.current) manualRef.current() }, 'data-dsh-swarm': 'retry' }, t('retry')))
+          h('button', { type: 'button', className: 'dsh-hive-button', onClick: refresh, 'data-dsh-swarm': 'retry' }, t('retry')))
       } else if (!swarm) {
         content = h('div', { className: 'dsh-hive-state' },
           h('div', { className: 'dsh-hive-state__hive' }, h(PixelBee, { name: 'coordinator', state: 'landed', queen: true, size: 96 })),
@@ -1273,7 +1503,7 @@ window.__ModuleLoader__.load({
             }, h(ArrowDownIcon)),
             h('button', {
               type: 'button', className: 'dsh-hive-iconbtn', title: t('refreshHint'), 'aria-label': t('refreshHint'),
-              disabled: refreshing, onClick: () => { if (manualRef.current) manualRef.current() }, 'data-dsh-swarm': 'refresh',
+              disabled: refreshing, onClick: refresh, 'data-dsh-swarm': 'refresh',
             }, h(RefreshIcon, { spinning: refreshing })))),
         content)
     }
@@ -1290,6 +1520,16 @@ window.__ModuleLoader__.load({
           return true
         } catch (error) {
           if (typeof console !== 'undefined') console.warn('[dsh-swarm] could not open subagent conversation', error)
+          return false
+        }
+      }
+      const openBoard = (sessionId) => {
+        if (typeof sessionId !== 'string' || sessionId.length === 0) return false
+        try {
+          ctx.sidebarRight.openTabIn(sessionId, TAB_KIND)
+          return true
+        } catch (error) {
+          if (typeof console !== 'undefined') console.warn('[dsh-swarm] could not open the full board', error)
           return false
         }
       }
@@ -1320,9 +1560,20 @@ window.__ModuleLoader__.load({
         order: 20,
         locale: NAMESPACE,
         inject: (sessionId) => ({
-          openBoard: () => { ctx.sidebarRight.openTabIn(sessionId, TAB_KIND) },
+          openBoard: () => openBoard(sessionId),
         }),
       }, SwarmHeaderButton)), 'dsh-swarm: header button')
+      ctx.effect(() => ctx.slots.inject('conversation.session.panel.section', () => ctx.slots.register({
+        name: 'conversation.session.panel.section',
+        id: SWARM_PANEL_SECTION_ID,
+        order: SWARM_PANEL_ORDER,
+        label: () => t('panel.title'),
+        locale: NAMESPACE,
+        inject: (sessionId) => ({
+          openBoard: () => openBoard(sessionId),
+          openConversation,
+        }),
+      }, SwarmPanelSection)), 'dsh-swarm: session panel section')
     }
 
     return {
@@ -1331,7 +1582,7 @@ window.__ModuleLoader__.load({
       __test: {
         zh, en, STATUS_ORDER, FILTERS, WORKER_HUES, QUEEN_HUE, formatClock, statusKey, countStatuses, postRole, filterPosts,
         splitMentions, subagentChatAddress, hashName, hueFor, paletteFor, accentFor, buildBeeSprite, stageMembers, hiveSlots, queenStatus,
-        TAB_ID, TAB_KIND, SNAPSHOT_PATH,
+        panelViewState, TAB_ID, TAB_KIND, SWARM_PANEL_SECTION_ID, SWARM_PANEL_ORDER, SNAPSHOT_PATH,
       },
     }
   },

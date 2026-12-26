@@ -1,7 +1,7 @@
-# DSH Swarm 设计（v0.1 → v0.4）
+# DSH Swarm 设计（v0.1 → v0.5）
 
 日期：2026-12-24 至 2026-12-25
-状态：v0.1 Host 能力已验证；v0.2 增加原生 UI 看板（第 10 节）；v0.3 根据用户反馈将 UI 重构为蜂群本体（第 11 节）；v0.4 点击蜜蜂查看真实子智能体对话（第 12 节）
+状态：v0.1 Host 能力已验证；v0.2 增加原生 UI 看板（第 10 节）；v0.3 根据用户反馈将 UI 重构为蜂群本体（第 11 节）；v0.4 点击蜜蜂查看真实子智能体对话（第 12 节）；v0.5 在右侧会话面板增加常驻紧凑蜂群分栏（第 13 节）
 来源：Antigravity 内置技能 `native_swarm`（声明名 `swarm`）及其协调者协议
 
 > 开源整理（2026-12-25）：公开包名与模块名统一为 `dsh-plugin-swarm`，右侧栏
@@ -273,3 +273,29 @@ MVP 外：narrator、monitor、channels、worker 自建 helper、独立作者工
 - 自动化仍 35 项：client 注册测试核对 `body.meta.inject()` 提供 `openConversation`，调用后 `sidebarRight.openResource` 收到精确地址与 `{kind:'subagentchat'}` 选项（不传 preferNewPane），空 parent/child 返回 false；纯 helper 覆盖 mode 归一化与 URL 编码；plugin 测试核对 add 后名册 `subagentMode==='continuable'`；ui-bridge 测试核对 legacy fallback 与 `subagent_mode:'unknown'` 透传。
 - 真机：安装/重装后 `application: applied`。新建真实 worker `chat-demo`（PowerShell 列目录→Sleep 25→post_message）。真实窗口观察到 `@chat-demo` 被选中并打开原生会话（初始 `preferNewPane` 版本为分栏，随后修为全宽标签）。最终版本点击 `@chat-demo` 后右栏出现新标签 `Swarm worker: chat-demo`，完整显示第一轮 `收到任务消息 12:33`、`已完成，用时36秒`、最终 `@coordinator [done] chat-demo: …`。通过 `post_message` 发第二轮定时任务后，无需操作 Chat，原生标签实时出现 `收到任务消息 12:35`、`正在运行命令 · Wait twenty-five seconds in PowerShell`、`深度求索中，用时3秒…` 和停止按钮；25 秒后同一标签自动补出 `已完成，用时31秒` 与第二轮最终回复。切回 `Swarm 蜂群看板` 标签后，蜂群中 `chat-demo` 已回到休息态，日志含 #36/#37/#38。截图 `docs/worker-conversation.png`（运行中）与更新的 `docs/ui-profile.png`（选中态与「查看实时对话」按钮）。
 - 局限：右侧栏全宽标签意味着同一时刻只看到一个面板；需要蜂群和对话并排时由用户手动分栏。依赖 DSH 内置 `dsh-client-ui-subagent`；若被禁用，打开会捕获警告且档案仍可用。自动化未做 React DOM 渲染测试，真实点击/快捷键/多标签生命周期由上述实机证据覆盖；深色/极窄仍待人工视觉检查。
+
+## 13. 右侧会话面板常驻蜂群分栏（v0.5）
+
+### 13.1 需求与原生扩展点
+
+用户在 DSH Desktop `0.4.0-alpha.2` 中圈出 Chat 视图右侧常驻的 **Session panel**（环境、上下文、子智能体列表），问“这个插件能不能进驻右边的侧边栏”。完整蜂群看板自 v0.2 起已经是 `sidebar.right.pane.tab` 标签，但只有打开该标签才可见；v0.5 增加一个与会话内容一起常驻的紧凑入口。
+
+调查 `@deepseek-ai/dsh-client-ui-session-panel@0.4.0-alpha.2`：该包在 `conversation.chat.aside` 中渲染 Session panel，提供 `conversation.session.panel.section`（静态/环境/上下文自定义分栏）、`sessionPanelActivities`（实时活动分栏）与 Environment 行槽位。dsh-context 的「上下文」卡片以 `id:'dsh-context', order:10` 注册在自定义分栏上；内置「变更请求」`100`；内置「子智能体」等实时活动由 `sessionPanelActivities` 注册，Subagents 为 `200`。
+
+选择：使用 `conversation.session.panel.section` 注册 `id:'dsh-swarm'`、`order:150`、`label:t('panel.title')`，位于 Context 与 Subagents 之间。**不**注册第二个 `sessionPanelActivities`，因为内置 Subagents 已经逐项列出这些真实子 Agent，重复注册会造成双份列表/双份岛计数。完整看板标签、标题按钮和内置子智能体列表都保留，各司其职：面板负责常驻可视化与快速进入，完整标签负责日志、筛选、brief、归档。
+
+### 13.2 数据与组件
+
+- **共享轮询 hook**：把 `SwarmBoard` 里的快照读取/定时器抽为 `useSwarmSnapshot(sessionId)`，返回 `{snapshot,loading,error,refreshing,lastSync,refresh}`。保持每 1.2s、ETag/304、`credentials:'same-origin'`、`cache:'no-store'`、AbortController、`visibilitychange` 暂停、手动刷新 `inFlight` 去重、出错时保留旧快照并记录 error；切换 Session 重置 etag/snapshot 并重新请求。`SwarmBoard` 仅保留自身筛选/搜索/跟随/选中状态，读和错误按钮改用 `refresh`。
+- **状态纯函数**：`panelViewState(snapshot, loading, error)`：有 snapshot 且含 swarm→`ready`；有 snapshot 但 swarm:null→`empty`；无 snapshot 且 loading→`loading`；无 snapshot 且 error→`error`；其余→`empty`。有 snapshot + error 仍为 `ready` 并额外显示 stale 提示。这样 Node 测试无需 React DOM 也能覆盖分支。
+- **分栏组件**：`SwarmPanelSection({sessionId,t,presentation,dismissOverlay,openBoard,openConversation})`。`apply(ctx)` 通过 `ctx.effect` + `ctx.slots.inject('conversation.session.panel.section',…)` 注册，`inject:(sessionId)=>({openBoard:()=>openBoard(sessionId),openConversation})`。`openBoard` 封装 `sidebarRight.openTabIn(sessionId,TAB_KIND)`，捕获异常并返回布尔值；点分栏内「打开完整看板」或工蜂成功后若 `openBoard()!==false` / `openConversation()===true` 则调用 `dismissOverlay()`（docked 时无操作）。
+- **紧凑蜂群**：`ready` 时复用 `PixelBee`,`hiveSlots`,`queenStatus`,`countStatuses`,`HiveMeter`。8 只上限、优先级、色相/姿态/航迹与完整看板一致；工蜂 sprite 36px、蜂后 56px、画布高 216px。顶部显示会话的 swarm 标题与实时/离线状态，画布 HUD 保留蜂巢容量格，底部用 `dsh-hive-stats` 显示各状态数量（starting/killed 仅在非零时显示）和「打开完整看板」。`presentation` 作为样式标记保留，docked/overlay 都由宽度自适应。
+- **蜜蜂交互**：按钮的 `aria-label` 包含名字、状态和打开会话/尚未就绪原因；`starting`、无 id 禁用；`killed` 不在可见环上。`openBee(member)` 对 `working/waiting/stopped` 且有 id/root_id 的成员写入 `rememberedSelection` 并调用原生 `subagentchat` 地址；打开成功后 dismiss overlay。取消归档重新打开仍被禁止。
+- **空/加载/错误**：`loading` 为一枚工作姿态蜂后 + “正在唤醒蜂群…”；`error` 为停止蜂后 + 错误信息 + 重试 + 打开看板；`empty` 为落地蜂后 + “这里还没有蜂群” + “用 swarm 技能开始协作” + 打开看板。空态仅一张轻量卡，不占完整蜂巢高度。有旧快照且 error 时蜂群继续显示，顶部实时标变离线并显示 `panel.stale` 条，title 带错误详情。
+- **样式边界**：新样式限定 `.dsh-hive-panel`，复用像素美术与状态变量；为面板单独补齐原先只定义在 `.dsh-hive-board` 的 `--dsh-hive-*` 变量，覆盖紧凑画布高度、标签最大宽度（74px，9.25px 字体，支持省略）、蜂后标签和按钮尺寸。所有 chrome 用 `--dsw-alias-*` token；`prefers-reduced-motion` 覆盖 `.dsh-hive-panel` 子树；没有 iframe、DOM 查询或第三方 CSS。无蜂群与错误按钮具备 focus-visible。
+
+### 13.3 兼容、边界与测试
+
+- `engines.dsh` 升至 `^0.4.0-alpha.2`（当前运行版本）；不新增 `dsh.client.inject` 或运行时依赖；分栏通过可选槽位注册，未加载 Session panel 的组合仍可使用完整看板。没有 Host 代码/HTTP 快照格式/磁盘数据变更。
+- 未安装 dsh-context 时 `order:150` 排在环境/内置子智能体之间；用户拖动重排由 Session panel 持久化，不由插件改写。一个 Session 最多渲染 8 只可见蜂但计数包含全部成员；切换 Session 会清空旧画面；`starting` 禁用，`killed` 只读；打开会话/看板失败不会破坏分栏。
+- 自动化 36 项：新增 `panelViewState` 六组断言；client 注册测试覆盖分栏 id/order/label/locale/inject、`panelInjected.openBoard()` 调用 `openTabIn('session-123','swarm-board')`、`panelInjected.openConversation` 生成原生 subagentchat 地址、效果数为 5；中英字典键和占位符一致测试覆盖新增 `panel.*` 文案；主题 token 白名单测试覆盖新样式。完整实机验收见 `docs/VERIFICATION.md` 第 11 节与 `docs/session-panel.png`。

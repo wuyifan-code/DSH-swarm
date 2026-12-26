@@ -8,7 +8,7 @@
 
 - Node.js `>=22.19.0`（与 `package.json` 的 `engines.node` 一致）
 - Git
-- 运行真实 UI 时需要 DSH Desktop `0.4.0-alpha.1` 或满足 `engines.dsh` 的版本
+- 运行真实 UI 时需要 DSH Desktop `0.4.0-alpha.2` 或满足 `engines.dsh` 的版本
 
 项目没有第三方运行时依赖，也没有构建步骤。测试使用 Node 内置测试运行器：
 
@@ -61,7 +61,7 @@ npm pack --dry-run
 ## 发布流程（维护者）
 
 1. 更新 `package.json` 的版本与 `CHANGELOG.md`，确保测试通过和工作区干净。
-2. 执行 `npm pack --dry-run`，再创建带注释的标签，例如 `git tag -a v0.4.0 -m "DSH Swarm v0.4.0"`。
+2. 执行 `npm pack --dry-run`，再创建带注释的标签，例如 `git tag -a v0.5.0 -m "DSH Swarm v0.5.0"`。
 3. 推送 `main` 与标签，使用标签说明创建 GitHub Release。
 4. npm 包名为 `dsh-plugin-swarm`。只有维护者登录 npm 并确认版本号后，才执行 `npm publish --access public`。本仓库当前**未**发布到 npm；不要提前在文档中宣称 npm 安装可用。
 

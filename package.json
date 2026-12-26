@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-swarm",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Open-source DeepSeek Harness plugin for coordinator-led subagent swarms: a shared message board, parallel workers, and a live pixel-hive UI with real subagent conversations.",
   "license": "MIT",
   "author": "wuyifan-code (https://github.com/wuyifan-code)",
@@ -50,7 +50,7 @@
   },
   "engines": {
     "node": ">=22.19.0",
-    "dsh": "^0.4.0-alpha.1"
+    "dsh": "^0.4.0-alpha.2"
   },
   "dsh": {
     "bundle": {
