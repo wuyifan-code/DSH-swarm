@@ -3,6 +3,13 @@
 All notable changes to DSH Swarm are documented here. The project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.1] - 2026-12-26
+
+### Changed
+
+- Polished the compact Session panel section by removing the duplicate internal board-title and live-sync row. The native DSH **Swarm 蜂群** section title now leads directly into the pixel hive; the full board keeps its own title and live status.
+- Updated `docs/session-panel.png`, the README description, and the design/verification notes to match.
+
 ## [0.5.0] - 2026-12-26
 
 ### Added
@@ -65,5 +72,6 @@ All notable changes to DSH Swarm are documented here. The project follows
 - Persistent per-root-session JSON message boards with cross-process locking, ordering, bounded retention, and root-session isolation.
 - Worker naming, mention routing, wake-up, model selection, capacity and depth limits, cold resume, permanent removal, and teardown handling.
 
+[0.5.1]: https://github.com/wuyifan-code/DSH-swarm/releases/tag/v0.5.1
 [0.5.0]: https://github.com/wuyifan-code/DSH-swarm/releases/tag/v0.5.0
 [0.4.0]: https://github.com/wuyifan-code/DSH-swarm/releases/tag/v0.4.0

@@ -869,10 +869,6 @@ window.__ModuleLoader__.load({
   color: var(--dsw-alias-label-primary); font: inherit; font-size: 12px; line-height: 1.4; -webkit-font-smoothing: antialiased;
 }
 .dsh-hive-panel button { font: inherit; -webkit-tap-highlight-color: transparent; }
-.dsh-hive-panel__meta { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 0 1px; }
-.dsh-hive-panel__name { flex: 1 1 auto; min-width: 0; font-size: 11.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dsh-hive-panel .dsh-hive-live { flex: none; gap: 4px; font-size: 10px; font-weight: 650; letter-spacing: .01em; }
-.dsh-hive-panel .dsh-hive-live__dot { width: 5px; height: 5px; }
 .dsh-hive-panel__canvas {
   height: 216px; border-radius: 14px;
   border: 1px solid color-mix(in srgb, #d79a2e 30%, var(--dsw-alias-border-l1));
@@ -1194,17 +1190,10 @@ window.__ModuleLoader__.load({
       }
 
       const qStatus = queenStatus(counts)
-      const title = swarm.title === UNTITLED ? t('untitled') : swarm.title
       const capacity = swarm.capacity
-      const liveClass = error ? 'is-offline' : 'is-live'
-      const liveLabel = error ? t('offline') : t('live')
       const statsKeys = ['working', ...(counts.starting > 0 ? ['starting'] : []), 'waiting', 'stopped', ...(counts.killed > 0 ? ['killed'] : [])]
       return h('div', { className, 'data-dsh-swarm': 'panel-section', 'data-state': 'ready' },
         h('style', null, BOARD_CSS),
-        h('div', { className: 'dsh-hive-panel__meta' },
-          h('span', { className: 'dsh-hive-panel__name', title }, title),
-          h('span', { className: `dsh-hive-live ${liveClass}`, role: 'status' },
-            h('span', { className: 'dsh-hive-live__dot', 'aria-hidden': true }), liveLabel)),
         error ? h('div', { className: 'dsh-hive-panel__stale', role: 'status', title: error }, t('panel.stale')) : null,
         h('div', { className: 'dsh-hive-canvas dsh-hive-panel__canvas', role: 'group', 'aria-label': t('panel.stageAria') },
           capacity ? h('div', { className: 'dsh-hive-hud' },

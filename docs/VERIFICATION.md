@@ -1,4 +1,4 @@
-# 验收记录 — DSH Swarm 0.1.0 → 0.5.0
+# 验收记录 — DSH Swarm 0.1.0 → 0.5.1
 
 日期：2026-12-24 至 2026-12-26（Asia/Singapore）
 运行实例：DSH Desktop `0.4.0-alpha.1`（v0.1–v0.4）；`0.4.0-alpha.2`（v0.5），profile `desktop`
@@ -292,8 +292,8 @@ Workers running: 0/8.
 2. **真实 worker 实时联动**：已有 7 只休息工蜂 + 4 只归档蜂；调用
    `swarm add name:"panel-demo"` 启动真实 DSH worker（仅 PowerShell `Start-Sleep -Seconds 30`
    后 `post_message @coordinator [done]`，不写文件）。立即在面板看到第 8 只蜂出现，
-   HUD `1 / 8` 亮一格、状态变为 `1 执行中 / 0 空闲 / ...`，顶部标题保持真实板标题
-   “DSH Swarm 看板验收”；约 30 秒后同一分栏自动变为 `0 / 8`、`8 休息中`，所有 8 只蜂落地，
+   HUD `1 / 8` 亮一格、状态变为 `1 执行中 / 0 空闲 / ...`；约 30 秒后同一分栏自动变为
+   `0 / 8`、`8 休息中`，所有 8 只蜂落地，
    完成通知和 #40 回报可见。截取活动态与完成态窗口截图（仅用于核对，未写入仓库）。
 3. **8 蜂排版**：停靠态下 6 个常见名字与最长的 `@panel-demo` 均完整可读，无名字/蜂后/容量
    徽章互相遮挡；初版标签 `max-width:62px` 会截断 `@panel-demo`，调整为 74px 并略缩字号与
@@ -321,3 +321,12 @@ Workers running: 0/8.
   仅归档的行为沿用既有测试与逻辑，不重新启动 killed 子会话验证。
 - Session panel 属于 DSH 内置组件；若其他 profile 不加载它，`ctx.slots.inject` 不会注册
   分栏，但标题按钮与完整看板仍可用。该限制写入 README。
+
+### 11.4 验收后细节打磨
+
+- 用户圈出分栏里的「DSH Swarm 看板验收 · 实时同步」并明确要求“这一排字不要了”。已删除
+  `SwarmPanelSection` 的 `dsh-hive-panel__meta`（看板标题 + 实时同步），同时移除不再使用的
+  面板专属 `.dsh-hive-panel__meta` / `__name` / live 样式；完整看板的标题与实时状态保留。
+- 真实 DSH 窗口热更新后确认：DSH 原生分栏标题「Swarm 蜂群」下面直接就是紧凑蜂群画布，
+  布局更紧凑，8 只蜂、容量、计数与「打开完整看板」保持正常；`docs/session-panel.png`
+  已替换为无重复行版本。`node --test` 仍为 **36/36 通过**。此打磨作为 **v0.5.1** 补丁发布。

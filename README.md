@@ -10,7 +10,7 @@ DSH Swarm 是一个面向 [DeepSeek Harness（DSH）](https://github.com/deepsee
 
 ![DSH Swarm 蜂群看板：多彩像素工蜂围绕戴王冠的协调者](docs/preview.png)
 
-- 当前版本：`0.5.0`（Preview）
+- 当前版本：`0.5.1`（Preview）
 - 仓库：[wuyifan-code/DSH-swarm](https://github.com/wuyifan-code/DSH-swarm) · 许可证：[MIT](LICENSE)
 - 包名：`dsh-plugin-swarm`（npm 尚未发布，当前请从本仓库源码安装）
 - 运行环境：在 DSH Desktop `0.4.0-alpha.2` 上实机验证；`engines.dsh: ^0.4.0-alpha.2`
@@ -68,6 +68,7 @@ swarm({action:"add", name:"verifier", brief:"你只读检查……"})
 
 - **进驻 DSH 原生会话面板**：DSH Desktop `0.4.0-alpha.2` 在 Chat 视图右侧提供可显示/隐藏的 Session panel（会话标题栏右端的会话面板开关）。插件通过 `conversation.session.panel.section` 注册 `id: 'dsh-swarm'`、`order: 150` 的「Swarm 蜂群」分栏；默认顺序在「上下文」之后、内置「子智能体」之前，用户手动拖动过的分栏顺序由 DSH 保存并优先。
 - **不是重复的子智能体列表**：插件不占用 `sessionPanelActivities`，也不替换内置「子智能体」分栏；DSH 仍在下方逐个列出来自本插件的 worker，插件新增的是上面的蜂群可视化与快捷入口。
+- **标题不重复**：DSH 已绘制「Swarm 蜂群」分栏标题，分栏内部不再重复看板标题或实时同步文字行；标题下方直接是紧凑蜂群画布（画布 HUD 仍保留容量）。
 - **保真的紧凑蜂群**：有蜂群时复用完整看板的 `PixelBee`、稳定色相、蜂后状态、状态姿态、流动航迹、蜂巢容量格和 8 只优先展示规则，只是缩小为面板宽度的紧凑画布。底部同时统计执行中、空闲、休息中以及（存在时）已移除成员，并提供 **「打开完整看板」**。
 - **点蜂即可工作**：点击 `working` / `waiting` / `stopped` 的工蜂，会记住选择并打开该 worker 真实的 DSH 原生 `Swarm worker: <name>` 对话标签；`starting` 蜂按钮禁用，`killed` 蜂不进入紧凑蜂群，只在完整看板的归档区保留只读档案。
 - **空态与故障态**：没有蜂群时显示一枚休息蜂后、简短启动提示和「打开完整看板」，不会占一大块空白；首次加载、无快照错误（可重试）、有旧快照的断线状态各有独立呈现。面板停靠 300–360px 或空间不足时浮成 280px 宽都保持可读。

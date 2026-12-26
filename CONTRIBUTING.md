@@ -61,7 +61,7 @@ npm pack --dry-run
 ## 发布流程（维护者）
 
 1. 更新 `package.json` 的版本与 `CHANGELOG.md`，确保测试通过和工作区干净。
-2. 执行 `npm pack --dry-run`，再创建带注释的标签，例如 `git tag -a v0.5.0 -m "DSH Swarm v0.5.0"`。
+2. 执行 `npm pack --dry-run`，再创建带注释的标签，例如 `git tag -a v0.5.1 -m "DSH Swarm v0.5.1"`。
 3. 推送 `main` 与标签，使用标签说明创建 GitHub Release。
 4. npm 包名为 `dsh-plugin-swarm`。只有维护者登录 npm 并确认版本号后，才执行 `npm publish --access public`。本仓库当前**未**发布到 npm；不要提前在文档中宣称 npm 安装可用。
 
